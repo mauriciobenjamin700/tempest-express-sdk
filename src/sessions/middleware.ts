@@ -21,6 +21,23 @@ declare global {
   }
 }
 
+/**
+ * Undo the percent-encoding of a cookie value.
+ *
+ * Any script or subdomain can set a cookie the server never wrote, and a stray `%` in
+ * one of those must not fail every request of that browser.
+ *
+ * @param value - The value as received.
+ * @returns The decoded value, or the value itself when it is not valid encoding.
+ */
+function decodeCookieValue(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /** Parse the `Cookie` header into a name → value map. */
 export function parseCookies(header: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -30,7 +47,7 @@ export function parseCookies(header: string | undefined): Record<string, string>
     if (index < 0) continue;
     const name = part.slice(0, index).trim();
     const value = part.slice(index + 1).trim();
-    if (name) out[name] = decodeURIComponent(value);
+    if (name) out[name] = decodeCookieValue(value);
   }
   return out;
 }

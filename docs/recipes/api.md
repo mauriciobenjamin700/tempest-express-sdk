@@ -174,7 +174,28 @@ errorHandling: {
 !!! info "Corpo que o Express recusa é erro do cliente"
     JSON malformado responde **400** `INVALID_REQUEST_BODY`; corpo acima do `jsonLimit`,
     **413** `REQUEST_BODY_TOO_LARGE`; codificação desconhecida, **415**
-    `UNSUPPORTED_MEDIA_TYPE`. O corpo recebido nunca volta na resposta.
+    `UNSUPPORTED_MEDIA_TYPE`. O corpo recebido nunca volta na resposta. Um caminho que não
+    dá para decodificar, como `/users/%ZZ`, responde **400** `INVALID_PATH`.
+
+    Essas respostas também levam o `X-Request-ID` e os cabeçalhos de CORS, então o
+    navegador deixa o seu front ler o erro.
+
+### Mensagens traduzidas: `catalog`
+
+```ts
+import { MessageCatalog, createApp } from "tempest-express-sdk";
+
+const catalog = new MessageCatalog(
+  { USER_NOT_FOUND: { "pt-BR": "Usuário não encontrado", en: "User not found" } },
+  "pt-BR",
+);
+
+const app = await createApp({ catalog });
+```
+
+O `detail` sai no idioma do `Accept-Language`, comparado sem diferenciar maiúsculas de
+minúsculas. Sem correspondência, vale o idioma padrão do catálogo (o segundo argumento);
+`errorHandling: { defaultLocale }` o substitui.
 
 ---
 

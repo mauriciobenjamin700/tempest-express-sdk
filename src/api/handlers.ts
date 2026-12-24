@@ -3,8 +3,8 @@
  *
  * Produces the canonical SDK envelope `{ detail, code, details }` for every
  * failure path: {@link AppException} subclasses, Zod validation errors (→ 422),
- * request bodies Express refuses to parse (→ 400/413/415), unmatched routes
- * (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog} localizes `detail`
+ * request bodies Express refuses to parse (→ 400/413/415), paths it cannot decode
+ * (→ 400), unmatched routes (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog} localizes `detail`
  * from the request `Accept-Language` header, an {@link ErrorRenderer} reshapes the
  * body, and server errors are logged with the {@link HTTP_500_MARKER} flag for sink
  * routing.
@@ -24,7 +24,7 @@ import {
   runWithRequestContext,
 } from "@/core";
 import { AppException, type ExceptionDetails } from "@/exceptions/base";
-import { DEFAULT_LOCALE, type MessageCatalog } from "@/exceptions/i18n";
+import type { MessageCatalog } from "@/exceptions/i18n";
 import type { ErrorRequestHandler, Express, RequestHandler } from "express";
 import { ZodError } from "zod";
 
@@ -89,7 +89,10 @@ export interface ErrorHandlerOptions {
 export interface AppExceptionHandlerOptions extends ErrorHandlerOptions {
   /** Catalog used to localize `detail`; `null` keeps the literal message. */
   catalog?: MessageCatalog | null;
-  /** Locale used when `Accept-Language` is absent or unmatched. */
+  /**
+   * Locale used when `Accept-Language` is absent or unmatched. Defaults to the
+   * catalog's own.
+   */
   defaultLocale?: string;
   /** Level used for 5xx `AppException` records (4xx always logs at `info`). */
   serverErrorLevel?: LogLevel;
@@ -133,6 +136,26 @@ function refusedBody(err: unknown): AppException | null {
 }
 
 /**
+ * The exception for a path parameter the router could not decode, as in `/users/%ZZ`.
+ *
+ * The router marks its own failure with a status; a `URIError` without one came from
+ * application code and stays a 500.
+ *
+ * @param err - What was thrown.
+ * @returns The exception, or `null` when `err` is anything else.
+ */
+function undecodablePath(err: unknown): AppException | null {
+  if (!(err instanceof URIError) || (err as { status?: unknown }).status !== 400) {
+    return null;
+  }
+  return new AppException({
+    message: "Malformed percent-encoding in the path",
+    code: "INVALID_PATH",
+    statusCode: 400,
+  });
+}
+
+/**
  * The default answer to a failed validation.
  *
  * @param error - The zod error.
@@ -164,7 +187,7 @@ export function makeAppExceptionHandler(
 ): ErrorRequestHandler {
   const {
     catalog = null,
-    defaultLocale = DEFAULT_LOCALE,
+    defaultLocale,
     serverErrorLevel = "info",
     mapValidationError = validationException,
     logger = defaultLogger,
@@ -177,7 +200,7 @@ export function makeAppExceptionHandler(
         ? err
         : err instanceof ZodError
           ? mapValidationError(err)
-          : refusedBody(err);
+          : (refusedBody(err) ?? undecodablePath(err));
     if (exc === null || res.headersSent) {
       next(err);
       return;
