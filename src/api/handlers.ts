@@ -177,7 +177,9 @@ function validationException(error: ZodError): AppException {
  * Zod errors are coerced into a 422 envelope (`code: "VALIDATION_ERROR"`) with
  * the field issues under `details.issues`, unless `mapValidationError` says
  * otherwise. Anything else is passed to `next`, and so is everything once the
- * response has started: its status is already on the wire.
+ * response has started: its status is already on the wire. The exception is a body that
+ * could not be read to the end after the response was complete, which follows from the
+ * connection closing and is nobody's failure.
  *
  * @param options - Localization and logging options.
  * @returns An Express error middleware.
@@ -195,12 +197,14 @@ export function makeAppExceptionHandler(
   } = options;
 
   return (err, req, res, next) => {
+    const refused = refusedBody(err);
+    if (refused !== null && res.writableEnded) return;
     const exc =
       err instanceof AppException
         ? err
         : err instanceof ZodError
           ? mapValidationError(err)
-          : (refusedBody(err) ?? undecodablePath(err));
+          : (refused ?? undecodablePath(err));
     if (exc === null || res.headersSent) {
       next(err);
       return;

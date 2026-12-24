@@ -4,8 +4,8 @@
  *
  * Without an upstream limit a client can stream gigabytes before body parsers
  * reject it — wasting bandwidth and RAM. This middleware short-circuits the
- * moment `Content-Length` exceeds the cap, and defensively tracks streamed
- * bytes for chunked/unknown-length uploads.
+ * moment `Content-Length` exceeds the cap, and counts the bytes of a body whose
+ * length was not declared as they arrive.
  */
 
 import { sendError } from "@/api/errors";
@@ -20,9 +20,53 @@ export interface BodySizeLimitOptions {
 }
 
 /**
+ * What a consumer of a refused body gets.
+ *
+ * Shaped like the errors of Express's own parsers, which the SDK's handlers know: they
+ * stay quiet about one that comes after the answer was sent.
+ */
+function tooLargeError(): Error {
+  return Object.assign(new Error("Request body too large"), {
+    status: 413,
+    type: "entity.too.large",
+  });
+}
+
+/**
+ * Count the bytes of a body on their way into the request stream.
+ *
+ * A `data` listener would do the counting too, but it also starts the stream: whatever
+ * arrives while a later middleware waits on something — a rate limit in Redis, say — is
+ * delivered to that listener alone, and the parser finds the body gone. Watching
+ * `push` leaves the stream paused until somebody wants it.
+ *
+ * @param req - The request.
+ * @param maxBytes - The cap.
+ * @param onOverflow - Called once, when the cap is crossed. Nothing else enters the
+ *   stream after that, not even its end, so nobody takes the part for the whole.
+ */
+function watchBody(req: Request, maxBytes: number, onOverflow: () => void): void {
+  const push = req.push.bind(req);
+  let seen = req.readableLength;
+  let refused = false;
+  req.push = (chunk: unknown, encoding?: BufferEncoding): boolean => {
+    if (refused) return true;
+    if (chunk !== null) seen += Buffer.byteLength(chunk as Buffer);
+    if (seen <= maxBytes) return push(chunk, encoding);
+    refused = true;
+    onOverflow();
+    return true;
+  };
+}
+
+/**
  * Build a middleware enforcing `maxBytes` per request. A `Content-Length` over
- * the cap is rejected immediately with `413`; chunked bodies are aborted once
- * the streamed size crosses the cap.
+ * the cap is rejected immediately with `413`; a body of undeclared length is
+ * rejected, and its connection closed, once the bytes received cross the cap.
+ *
+ * Middlewares between this one and the parser may already be running by then. The
+ * request stays answered, and reading `req.body` throws, so a route does not go on
+ * with a body that never came whole.
  *
  * @param options - The cap and path exclusions.
  * @returns An Express middleware.
@@ -39,37 +83,38 @@ export function bodySizeLimitMiddleware(options: BodySizeLimitOptions): RequestH
     });
   };
 
+  const abort = (req: Request, res: Response): void => {
+    const error = tooLargeError();
+    Object.defineProperty(req, "body", {
+      configurable: true,
+      get() {
+        throw error;
+      },
+    });
+    if (res.headersSent) {
+      req.destroy(error);
+      return;
+    }
+    req.socket.once("close", () => req.destroy(error));
+    res.setHeader("Connection", "close");
+    reject(req, res);
+  };
+
   return (req, res, next) => {
     if (maxBytes <= 0 || excludePaths.some((prefix) => req.path.startsWith(prefix))) {
       next();
       return;
     }
-
-    // Step 1 — fast path on Content-Length.
     const declared = Number.parseInt(req.header("content-length") ?? "", 10);
-    if (Number.isFinite(declared) && declared > maxBytes) {
+    if (declared > maxBytes) {
       reject(req, res);
       return;
     }
-
-    // Step 2 — defensive streaming check for chunked/unknown-length bodies.
-    // A `data` listener runs alongside any downstream body parser (Node fans
-    // each chunk out to every listener), so counting here doesn't steal the
-    // body. On overflow we answer 413 and destroy the request to abort.
-    let seen = 0;
-    let aborted = false;
-    const onData = (chunk: Buffer | string): void => {
-      if (aborted) return;
-      seen += Buffer.byteLength(chunk);
-      if (seen > maxBytes) {
-        aborted = true;
-        req.removeListener("data", onData);
-        if (!res.headersSent) reject(req, res);
-        req.destroy();
-      }
-    };
-    req.on("data", onData);
-    req.on("end", () => req.removeListener("data", onData));
+    if (req.readableLength > maxBytes) {
+      abort(req, res);
+      return;
+    }
+    watchBody(req, maxBytes, () => abort(req, res));
     next();
   };
 }

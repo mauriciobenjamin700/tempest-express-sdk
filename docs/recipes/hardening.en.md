@@ -99,9 +99,14 @@ app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024, excludePaths: ["/upload
 
 !!! note "Register before the parsers"
     Place it before `express.json()` so the body is cut before buffering. The
-    `Content-Length` check covers the common case; the stream monitor counts
-    bytes without stealing them from the parser (Node fans each chunk out to
-    every listener) and destroys the request on overflow.
+    `Content-Length` check covers the common case. In a body of undeclared length, bytes
+    are counted as they arrive, without starting the read: an asynchronous middleware in
+    between does not make the parser lose anything. On overflow the client gets the
+    `413`, the connection closes and reading `req.body` starts to throw, so the route
+    does not go on with half a body.
+
+    In `createApp`, the JSON and form parsers already run before `configure`, capped by
+    `jsonLimit`. There this middleware covers what they do not read, such as an upload.
 
 ---
 
