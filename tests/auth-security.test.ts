@@ -2,6 +2,7 @@ import {
   ActivationService,
   AttemptThrottle,
   type AuthRouterOptions,
+  DEFAULT_PASSWORD_MIN_LENGTH,
   JWTUtils,
   MfaService,
   type MfaServiceOptions,
@@ -18,6 +19,7 @@ import {
   keyByJwtSubject,
   makeAuthRouter,
   makeJwtAuthMiddleware,
+  renderPasswordResetFormPage,
 } from "@/index";
 import type { Request } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -542,6 +544,20 @@ describe("password reset confirm", () => {
       code: authenticatorCode(SECRET),
     });
     expect(challenge.status).toBe(401);
+  });
+
+  it("asks on its page for the length the services enforce", async () => {
+    const minimum = (options: { passwordMinLength?: number } = {}): number => {
+      const html = renderPasswordResetFormPage({ action: "/r", token: "t", ...options });
+      return Number(/minlength="(\d+)"/.exec(html)?.[1]);
+    };
+    await mount();
+    await signup();
+    const token = await requestToken();
+    expect((await confirm(token, "x".repeat(minimum() - 1))).status).toBe(422);
+    expect((await confirm(token, "x".repeat(minimum()))).status).toBe(200);
+    expect(minimum()).toBe(DEFAULT_PASSWORD_MIN_LENGTH);
+    expect(minimum({ passwordMinLength: 16 })).toBe(16);
   });
 
   it("keeps refresh tokens issued before the claim existed", async () => {

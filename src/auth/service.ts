@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import type { MfaService } from "@/auth/mfa";
+import { DEFAULT_PASSWORD_MIN_LENGTH } from "@/auth/passwordPolicy";
 import type {
   AuthResponse,
   LoginInput,
@@ -65,7 +66,7 @@ export interface UserAuthServiceOptions {
   password: PasswordUtils;
   /** JWT encoder/decoder used to mint access + refresh tokens. */
   jwt: JWTUtils;
-  /** Minimum password length enforced server-side. Default 12. */
+  /** Minimum password length. Default {@link DEFAULT_PASSWORD_MIN_LENGTH} (12). */
   passwordMinLength?: number;
   /** Access-token lifetime in seconds. Default 3600. */
   accessTtlSeconds?: number;
@@ -144,7 +145,7 @@ export class UserAuthService {
     this.store = options.store;
     this.password = options.password;
     this.jwt = options.jwt;
-    this.passwordMinLength = options.passwordMinLength ?? 12;
+    this.passwordMinLength = options.passwordMinLength ?? DEFAULT_PASSWORD_MIN_LENGTH;
     this.accessTtlSeconds = options.accessTtlSeconds ?? 3600;
     this.refreshTtlSeconds = options.refreshTtlSeconds ?? 60 * 60 * 24 * 14;
     this.mfa = options.mfa;

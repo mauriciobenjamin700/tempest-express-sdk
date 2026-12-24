@@ -55,6 +55,7 @@ export {
   type PasswordResetStore,
 } from "@/auth/passwordReset";
 export type { TokenRecord } from "@/auth/singleUse";
+export { DEFAULT_PASSWORD_MIN_LENGTH } from "@/auth/passwordPolicy";
 export {
   type JwtAuthOptions,
   bearerToken,

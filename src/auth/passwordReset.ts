@@ -7,6 +7,7 @@
  * and retires every other link the user was sent.
  */
 
+import { DEFAULT_PASSWORD_MIN_LENGTH } from "@/auth/passwordPolicy";
 import { SingleUseTokens, type TokenRecord } from "@/auth/singleUse";
 import { InvalidTokenException, ValidationException } from "@/exceptions/http";
 import { generateOpaqueToken } from "@/utils/opaqueToken";
@@ -50,7 +51,7 @@ export interface PasswordResetServiceOptions {
   password: PasswordUtils;
   /** Token lifetime in seconds. Default 3600 (1h). */
   ttlSeconds?: number;
-  /** Minimum new-password length. Default 12. */
+  /** Minimum new-password length. Default {@link DEFAULT_PASSWORD_MIN_LENGTH} (12). */
   passwordMinLength?: number;
 }
 
@@ -78,7 +79,7 @@ export class PasswordResetService {
     this.store = options.store;
     this.password = options.password;
     this.ttlSeconds = options.ttlSeconds ?? 3600;
-    this.passwordMinLength = options.passwordMinLength ?? 12;
+    this.passwordMinLength = options.passwordMinLength ?? DEFAULT_PASSWORD_MIN_LENGTH;
     this.tokens = new SingleUseTokens(
       {
         find: (tokenHash) => this.store.findResetToken(tokenHash),

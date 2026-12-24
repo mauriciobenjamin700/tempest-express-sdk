@@ -236,6 +236,17 @@ app.get("/reset", (req, res) => {
 
 Todos os valores interpolados são escapados (anti-XSS).
 
+O formulário pede senhas com pelo menos `DEFAULT_PASSWORD_MIN_LENGTH` (12) caracteres, o
+padrão dos serviços. Se você configurou outro `passwordMinLength`, passe o mesmo valor para
+a página:
+
+```ts
+const passwordMinLength = 16;
+
+const passwordReset = new PasswordResetService({ store, password, passwordMinLength });
+renderPasswordResetFormPage({ action, token, passwordMinLength });
+```
+
 ## Recapitulando
 
 `UserStore` desacopla a auth do banco; `UserAuthService` cuida de hashing e

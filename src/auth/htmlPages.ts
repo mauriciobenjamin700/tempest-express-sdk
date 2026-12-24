@@ -9,6 +9,7 @@
  * those landings.
  */
 
+import { DEFAULT_PASSWORD_MIN_LENGTH } from "@/auth/passwordPolicy";
 import { escapeHtml } from "@/utils/escapeHtml";
 
 const STYLE = `
@@ -77,6 +78,12 @@ export interface PasswordResetFormOptions {
   passwordField?: string;
   /** Submit button label. Default `"Redefinir senha"`. */
   submitLabel?: string;
+  /**
+   * Shortest password the browser lets through. Give it the `passwordMinLength` of the
+   * `PasswordResetService`, or the page takes a password the service refuses. Default
+   * {@link DEFAULT_PASSWORD_MIN_LENGTH} (12).
+   */
+  passwordMinLength?: number;
 }
 
 /**
@@ -91,13 +98,14 @@ export function renderPasswordResetFormPage(options: PasswordResetFormOptions): 
   const tokenField = options.tokenField ?? "token";
   const passwordField = options.passwordField ?? "password";
   const submitLabel = options.submitLabel ?? "Redefinir senha";
+  const minLength = options.passwordMinLength ?? DEFAULT_PASSWORD_MIN_LENGTH;
   return page(
     title,
     `<h1>${escapeHtml(title)}</h1>
      <form method="post" action="${escapeHtml(options.action)}">
        <input type="hidden" name="${escapeHtml(tokenField)}" value="${escapeHtml(options.token)}">
        <label for="pw">Nova senha</label>
-       <input id="pw" type="password" name="${escapeHtml(passwordField)}" required minlength="8" autocomplete="new-password">
+       <input id="pw" type="password" name="${escapeHtml(passwordField)}" required minlength="${minLength}" autocomplete="new-password">
        <button class="btn" type="submit" style="margin-top:1rem;width:100%">${escapeHtml(submitLabel)}</button>
      </form>`,
   );
