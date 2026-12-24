@@ -22,6 +22,10 @@ const stop = await tg.onMessage((msg) => {
 // depois: await stop();
 ```
 
+As mensagens chegam uma por vez, em ordem. Se o seu handler lançar, o erro vai para o log
+com o id da mensagem e a próxima segue; aquela não é entregue de novo. Uma falha no polling
+é registrada e tentada outra vez.
+
 ## SMS (Twilio)
 
 Cliente REST do Twilio. Enviar não tem dependência; receber é por webhook (SMS
@@ -38,6 +42,11 @@ const sms = new TwilioSmsProvider({
 
 await sms.sendText("+15551112222", "Seu código é 1234");
 ```
+
+!!! note "Um envio, uma tentativa"
+    Twilio e Telegram não têm chave de idempotência. Depois de um 502 ou de uma conexão
+    que caiu, não dá para saber se a mensagem saiu, então o provider não repete: ele lança,
+    e quem chama decide se vale o risco de mandar duas vezes.
 
 ### Webhook de entrada (validado)
 
@@ -113,6 +122,10 @@ const hub = new MessagingHub()
 await hub.send("sms", "+15551112222", "Código 1234");
 await hub.broadcast("whatsapp", numeros, "Aviso");
 ```
+
+Com `{ idempotencyKey: "promo-42" }`, cada destinatário recebe a sua própria chave
+(`promo-42:5511...`). Repetir o broadcast depois de uma falha só envia para quem ainda não
+recebeu, nos canais que aceitam a chave (WhatsApp).
 
 !!! note "Capacidades por canal"
     `sendText`/`sendMedia`/`status` existem em todos. `onMessage` existe onde há

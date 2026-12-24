@@ -26,6 +26,9 @@ await wa.checkNumber("5511999999999"); // true/false
 await wa.status();                      // "connected" | "connecting" | "disconnected"
 ```
 
+`checkNumber` returns `false` only when the gateway says the number does not exist. With a
+wrong key or a closed session it throws, so you do not mark good customers as invalid.
+
 !!! info "Optional peer for real-time"
     Sending (REST) uses the built-in `HTTPClient` — no dependency. Receiving
     over `/ws` requires the `ws` peer:
@@ -43,6 +46,19 @@ const unsubscribe = await wa.onMessage((msg) => {
 // later:
 await unsubscribe();
 ```
+
+`onMessage` resolves once the connection opens, and rejects if the first one does not
+(gateway down, wrong key). From then on the subscription takes care of itself until you
+call `unsubscribe()`:
+
+- a lost connection (a gateway deploy, for instance) is restored with growing waits, from
+  `reconnectDelayMs` (1000) up to 30 seconds, and the log says so;
+- a handler that throws goes to the log, with the message id, and the next ones keep
+  arriving.
+
+!!! warning "A missed message does not come back"
+    What arrives while the connection is down is not sent again. When no message can be
+    lost, receive them by webhook.
 
 ## Receiving via webhook
 

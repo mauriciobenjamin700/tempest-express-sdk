@@ -25,7 +25,13 @@ export interface BroadcastResult {
   error?: string;
 }
 
-/** Options for {@link broadcastText}. */
+/**
+ * Options for {@link broadcastText}.
+ *
+ * `idempotencyKey` names the broadcast. Each send gets `<key>:<recipient>`, so repeating
+ * the broadcast skips whoever already got it; the bare key would make the provider take
+ * the second recipient for a repeat of the first.
+ */
 export interface BroadcastOptions extends SendOptions {
   /** Maximum concurrent sends. Default 10. */
   concurrency?: number;
@@ -39,12 +45,15 @@ async function pool<T, R>(
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let cursor = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (cursor < items.length) {
-      const index = cursor++;
-      results[index] = await worker(items[index] as T, index);
-    }
-  });
+  const runners = Array.from(
+    { length: Math.min(Math.max(1, limit), items.length) },
+    async () => {
+      while (cursor < items.length) {
+        const index = cursor++;
+        results[index] = await worker(items[index] as T, index);
+      }
+    },
+  );
   await Promise.all(runners);
   return results;
 }
@@ -67,10 +76,13 @@ export function broadcastText(
   text: string,
   options: BroadcastOptions = {},
 ): Promise<BroadcastResult[]> {
-  const { concurrency = 10, ...sendOptions } = options;
+  const { concurrency = 10, idempotencyKey, ...sendOptions } = options;
   return pool(recipients, concurrency, async (to) => {
     try {
-      const result = await provider.sendText(to, text, sendOptions);
+      const result = await provider.sendText(to, text, {
+        ...sendOptions,
+        ...(idempotencyKey ? { idempotencyKey: `${idempotencyKey}:${to}` } : {}),
+      });
       return { to, ok: true, result };
     } catch (error) {
       return {

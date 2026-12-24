@@ -15,7 +15,7 @@ import type {
   OutboundMedia,
   OutboundResult,
 } from "@/integrations/provider";
-import { HTTPClient } from "@/utils/httpClient";
+import { HTTPClient, RetryPolicy } from "@/utils/httpClient";
 import { type Router, Router as createRouter } from "express";
 
 /** Options for {@link TwilioSmsProvider}. */
@@ -30,7 +30,13 @@ export interface TwilioSmsProviderOptions {
   apiBase?: string;
 }
 
-/** A Twilio SMS client. */
+/**
+ * A Twilio SMS client.
+ *
+ * Every call is made once. Twilio has no idempotency key for messages, so after a 502 or
+ * a dropped connection nobody can tell whether the SMS went out, and trying again could
+ * send it, and charge for it, twice. The caller gets the error and decides.
+ */
 export class TwilioSmsProvider implements MessagingProvider {
   private readonly http: HTTPClient;
   private readonly from: string;
@@ -53,6 +59,7 @@ export class TwilioSmsProvider implements MessagingProvider {
         Authorization: `Basic ${basic}`,
         "content-type": "application/x-www-form-urlencoded",
       },
+      retryPolicy: new RetryPolicy(0),
     });
   }
 

@@ -9,15 +9,7 @@
  * those landings.
  */
 
-/** Escape a string for safe interpolation into HTML text/attributes. */
-function esc(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+import { escapeHtml } from "@/utils/escapeHtml";
 
 const STYLE = `
   :root { color-scheme: light dark; }
@@ -36,7 +28,7 @@ const STYLE = `
 function page(title: string, body: string): string {
   return `<!doctype html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head>
 <body><main class="card">${body}</main></body>
 </html>`;
 }
@@ -63,11 +55,11 @@ export interface AuthResultPageOptions {
 export function renderAuthResultPage(options: AuthResultPageOptions): string {
   const icon = options.ok ? "✅" : "⚠️";
   const cta = options.cta
-    ? `<a class="btn" href="${esc(options.cta.href)}">${esc(options.cta.label)}</a>`
+    ? `<a class="btn" href="${escapeHtml(options.cta.href)}">${escapeHtml(options.cta.label)}</a>`
     : "";
   return page(
     options.title,
-    `<div class="ico">${icon}</div><h1>${esc(options.title)}</h1><p>${esc(options.message)}</p>${cta}`,
+    `<div class="ico">${icon}</div><h1>${escapeHtml(options.title)}</h1><p>${escapeHtml(options.message)}</p>${cta}`,
   );
 }
 
@@ -101,12 +93,12 @@ export function renderPasswordResetFormPage(options: PasswordResetFormOptions): 
   const submitLabel = options.submitLabel ?? "Redefinir senha";
   return page(
     title,
-    `<h1>${esc(title)}</h1>
-     <form method="post" action="${esc(options.action)}">
-       <input type="hidden" name="${esc(tokenField)}" value="${esc(options.token)}">
+    `<h1>${escapeHtml(title)}</h1>
+     <form method="post" action="${escapeHtml(options.action)}">
+       <input type="hidden" name="${escapeHtml(tokenField)}" value="${escapeHtml(options.token)}">
        <label for="pw">Nova senha</label>
-       <input id="pw" type="password" name="${esc(passwordField)}" required minlength="8" autocomplete="new-password">
-       <button class="btn" type="submit" style="margin-top:1rem;width:100%">${esc(submitLabel)}</button>
+       <input id="pw" type="password" name="${escapeHtml(passwordField)}" required minlength="8" autocomplete="new-password">
+       <button class="btn" type="submit" style="margin-top:1rem;width:100%">${escapeHtml(submitLabel)}</button>
      </form>`,
   );
 }

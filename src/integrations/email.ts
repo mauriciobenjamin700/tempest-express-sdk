@@ -14,6 +14,7 @@ import type {
   OutboundResult,
 } from "@/integrations/provider";
 import type { EmailUtils } from "@/utils/email";
+import { escapeHtml } from "@/utils/escapeHtml";
 
 /** Options for {@link EmailProvider}. */
 export interface EmailProviderOptions {
@@ -49,18 +50,20 @@ export class EmailProvider implements MessagingProvider {
   }
 
   /**
-   * Send an email linking to the media (caption becomes the lead text).
+   * Send an email linking to the media (caption becomes the lead text). Both are taken
+   * as text: markup in them is shown, not rendered.
    *
    * @param to - Recipient address.
    * @param media - The media reference (URL) + optional caption.
    * @returns A sent result.
    */
   async sendMedia(to: string, media: OutboundMedia): Promise<OutboundResult> {
-    const caption = media.caption ?? "";
+    const caption = escapeHtml(media.caption ?? "");
+    const link = escapeHtml(media.media);
     await this.email.send({
       to,
       subject: this.subject,
-      html: `${caption ? `<p>${caption}</p>` : ""}<p><a href="${media.media}">${media.media}</a></p>`,
+      html: `${caption ? `<p>${caption}</p>` : ""}<p><a href="${link}">${link}</a></p>`,
     });
     return { status: "sent" };
   }

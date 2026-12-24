@@ -6,6 +6,8 @@
  * `getUpdates` long-polling exposed through {@link TelegramProvider.onMessage}.
  */
 
+import { JSONLogger } from "@/core";
+import { deliver } from "@/integrations/delivery";
 import type {
   InboundHandler,
   MediaKind,
@@ -13,7 +15,9 @@ import type {
   OutboundMedia,
   OutboundResult,
 } from "@/integrations/provider";
-import { HTTPClient } from "@/utils/httpClient";
+import { HTTPClient, RetryPolicy } from "@/utils/httpClient";
+
+const logger = new JSONLogger("tempest_express_sdk.integrations.telegram");
 
 /** Options for {@link TelegramProvider}. */
 export interface TelegramProviderOptions {
@@ -33,7 +37,12 @@ const MEDIA_METHOD: Record<MediaKind, { method: string; field: string }> = {
   document: { method: "sendDocument", field: "document" },
 };
 
-/** A typed Telegram Bot API client. */
+/**
+ * A typed Telegram Bot API client.
+ *
+ * Every call is made once: the Bot API has no idempotency key, so repeating a send whose
+ * answer was lost could deliver it twice.
+ */
 export class TelegramProvider implements MessagingProvider {
   private readonly http: HTTPClient;
   private readonly pollTimeout: number;
@@ -49,6 +58,7 @@ export class TelegramProvider implements MessagingProvider {
       defaultHeaders: { "content-type": "application/json" },
       // Timeout must exceed the long-poll window.
       timeoutMs: (this.pollTimeout + 10) * 1000,
+      retryPolicy: new RetryPolicy(0),
     });
   }
 
@@ -94,12 +104,17 @@ export class TelegramProvider implements MessagingProvider {
   /**
    * Subscribe to inbound messages via `getUpdates` long-polling.
    *
+   * Messages are handled one at a time, in order. One whose handler fails is logged and
+   * not delivered again; a failed poll is logged and retried until it works or the
+   * subscription is stopped.
+   *
    * @param handler - Invoked for each inbound text message.
    * @returns A stop function that ends the polling loop.
    */
   async onMessage(handler: InboundHandler): Promise<() => Promise<void>> {
     let running = true;
     let offset = 0;
+    let failing = false;
 
     const loop = async (): Promise<void> => {
       while (running) {
@@ -109,15 +124,22 @@ export class TelegramProvider implements MessagingProvider {
             offset,
             timeout: this.pollTimeout,
           });
-        } catch {
-          if (running) await new Promise((r) => setTimeout(r, 1000));
+          failing = false;
+        } catch (error) {
+          if (!running) return;
+          if (!failing) {
+            logger.warning("Telegram polling failed; retrying", { error: String(error) });
+          }
+          failing = true;
+          await new Promise((r) => setTimeout(r, 1000));
           continue;
         }
         for (const update of updates) {
+          if (!running) return;
           offset = update.update_id + 1;
           const message = update.message;
           if (!message) continue;
-          await handler({
+          await deliver("telegram", handler, {
             from: String(message.chat.id),
             messageId: String(message.message_id),
             ...(typeof message.text === "string" ? { text: message.text } : {}),
