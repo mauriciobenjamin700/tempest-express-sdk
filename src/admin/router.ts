@@ -170,6 +170,13 @@ const LOG_EXPORT_MAX = 500;
 const INLINE_ROW_LIMIT = 50;
 
 /**
+ * Fields accepted in one submitted form. The parser's own default of 1000 is less
+ * than a formset of {@link INLINE_ROW_LIMIT} rows with twenty columns sends; the
+ * body size limit still bounds the request.
+ */
+const FORM_FIELD_LIMIT = 10_000;
+
+/**
  * Highest page number a list asks the database for. Past it the row offset stops
  * fitting in the integer the database reads it as.
  */
@@ -442,7 +449,10 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
   const backend = options.authBackend;
   const router = express.Router();
 
-  router.use(prefix, express.urlencoded({ extended: false }));
+  router.use(
+    prefix,
+    express.urlencoded({ extended: false, parameterLimit: FORM_FIELD_LIMIT }),
+  );
 
   /**
    * Build the chrome context every page renders inside.

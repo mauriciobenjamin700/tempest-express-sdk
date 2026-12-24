@@ -369,6 +369,23 @@ describe("the rows of a formset", () => {
     expect(await root.page(order())).toContain("<th>Shipped At (UTC)</th>");
   });
 
+  it("are all read, however many controls they add up to", async () => {
+    const order = await panel.rows(OrderModel).create({ reference: "wide" });
+    const path = `/admin/m/sales_order/${order.id}/inlines/order_item`;
+    const rows = Object.fromEntries(
+      Array.from({ length: 1200 }, (_, index) => [`row.new${index % 50}.c${index}`, ""]),
+    );
+    const response = await root.post(path, {
+      ...rows,
+      "row.new1.sku": "last",
+      "row.new1.size": "m",
+    });
+    expect(response.status).toBe(302);
+    expect(await panel.rows(ItemModel).first({ sku: "last" })).toMatchObject({
+      orderId: order.id,
+    });
+  });
+
   it("keep an unticked box unticked after an error", async () => {
     const id = await item("A");
     const response = await save("order_item", {
