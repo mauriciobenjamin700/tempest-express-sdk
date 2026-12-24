@@ -20,6 +20,7 @@
  * fragments stay pure and testable.
  */
 
+import { DEFAULT_PREFETCH } from "@/queue/rabbit";
 import { z } from "@/schemas/base";
 import { looseBoolean } from "@/schemas/fields";
 import { DEFAULT_MAX_MESSAGE_BYTES } from "@/websockets/attach";
@@ -66,7 +67,7 @@ export const redisSettingsShape = {
 /** RabbitMQ connection settings (queue broker). */
 export const rabbitmqSettingsShape = {
   RABBITMQ_URL: z.string().default("amqp://guest:guest@localhost:5672/"),
-  RABBITMQ_PREFETCH_COUNT: z.coerce.number().int().min(1).default(10),
+  RABBITMQ_PREFETCH_COUNT: z.coerce.number().int().min(1).default(DEFAULT_PREFETCH),
 } as const;
 
 /** JWT signing/verification settings. */

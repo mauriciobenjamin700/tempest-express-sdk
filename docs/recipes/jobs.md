@@ -48,6 +48,50 @@ const unsub = await broker.subscribe("emails", async (msg) => {
   console.log("enviar email", msg);
 });
 await broker.publish("emails", { to: "ana@example.com" });
+
+// no shutdown:
+await broker.close(); // espera os handlers em execução e desconecta
+```
+
+O `publish` resolve quando o RabbitMQ **confirma** que tem a mensagem, e rejeita quando
+ele não pôde recebê-la.
+
+### Quando o broker cai
+
+Você não precisa escrever código de reconexão. Quando a conexão cai:
+
+- cada assinatura volta sozinha, tentando de novo após 0,5s, 1s, 2s… até 30s;
+- o `publish` rejeita enquanto o broker está fora, então você decide o que fazer com a
+  mensagem, e volta a funcionar assim que o broker voltar;
+- a mensagem cujo handler estava rodando é entregue de novo.
+
+!!! note "Um handler pode ver a mesma mensagem duas vezes"
+    O RabbitMQ entrega de novo o que não foi confirmado antes da queda da conexão. Faça
+    o handler ser seguro de repetir: uma checagem de "já enviei?" ou um upsert.
+
+### Mensagens que falham
+
+| O que aconteceu | Resultado |
+| --- | --- |
+| O handler terminou | Confirmada (ack). |
+| O handler lançou ou rejeitou | Vai para o log como erro e é rejeitada, **sem** voltar para a fila. |
+| A mensagem não é JSON | Igual: log e rejeição. |
+
+Não voltar é proposital: uma mensagem que sempre falha voltaria para sempre. Para
+guardar essas mensagens, dê à fila uma dead-letter exchange com uma policy do RabbitMQ.
+O `MemoryBroker` faz o mesmo com um handler que falha: registra no log, e o `publish`
+resolve normalmente.
+
+### Quantas por vez
+
+Uma assinatura processa no máximo `prefetch` mensagens ao mesmo tempo (10 por padrão).
+As outras esperam na fila, onde outro worker pode pegá-las.
+
+```ts
+const broker = new RabbitBroker({
+  url: settings.RABBITMQ_URL,
+  prefetch: settings.RABBITMQ_PREFETCH_COUNT,
+});
 ```
 
 ## Tarefas em background
@@ -66,6 +110,9 @@ tasks.register<{ userId: string }>("welcome-email", async (p) => {
 
 await tasks.start();              // inicia o worker (consome a fila)
 await tasks.enqueue("welcome-email", { userId: "123" });
+
+// no shutdown: nenhuma tarefa começa depois disto, e as que estão rodando terminam
+await tasks.stop();
 ```
 
 !!! tip "Mesmo processo ou worker dedicado"
@@ -75,4 +122,5 @@ await tasks.enqueue("welcome-email", { userId: "123" });
 ## Recapitulando
 
 Cache read-through (memory/redis), broker de mensagens (memory/rabbit) e fila de
-tarefas que reaproveita o broker — tudo com a mesma interface trocável.
+tarefas que reaproveita o broker — tudo com a mesma interface trocável. O
+`RabbitBroker` reconecta sozinho, e `stop()`/`close()` esperam o que está rodando.

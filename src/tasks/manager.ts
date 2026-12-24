@@ -56,7 +56,7 @@ export class TaskManager {
   private readonly queue: string;
   private readonly handlers = new Map<string, TaskHandler>();
   private readonly metadata = new Map<string, TaskRegistrationOptions>();
-  private unsubscribe: (() => Promise<void>) | null = null;
+  private worker: Promise<() => Promise<void>> | null = null;
 
   /**
    * @param options - Broker and queue name.
@@ -120,23 +120,44 @@ export class TaskManager {
   /**
    * Start the worker: subscribe to the task queue and dispatch to handlers.
    * A task with no registered handler is logged and skipped.
+   *
+   * Calling it again while the worker runs, or is starting, changes nothing: a second
+   * subscription would run every task twice.
+   *
+   * @throws {Error} When the broker is unreachable; the worker can be started again.
    */
   async start(): Promise<void> {
-    if (this.unsubscribe) return;
-    this.unsubscribe = await this.broker.subscribe(this.queue, async (message) => {
-      const { name, payload } = message as TaskEnvelope;
-      const handler = this.handlers.get(name);
-      if (!handler) {
-        logger.warning("No handler for task", { task: name });
-        return;
-      }
-      await handler(payload);
-    });
+    if (!this.worker) {
+      const worker = this.broker.subscribe(this.queue, (message) =>
+        this.dispatch(message as TaskEnvelope),
+      );
+      this.worker = worker;
+      worker.catch(() => {
+        if (this.worker === worker) this.worker = null;
+      });
+    }
+    await this.worker;
   }
 
-  /** Stop the worker (stops consuming; does not close the broker). */
+  /**
+   * Stop the worker: no task starts after this, and it resolves when the running ones
+   * finish. The broker stays open. Called from inside a task, it does not wait.
+   */
   async stop(): Promise<void> {
-    await this.unsubscribe?.();
-    this.unsubscribe = null;
+    const { worker } = this;
+    if (!worker) return;
+    this.worker = null;
+    const unsubscribe = await worker.catch(() => null);
+    await unsubscribe?.();
+  }
+
+  /** Run the handler registered for a task. */
+  private async dispatch({ name, payload }: TaskEnvelope): Promise<void> {
+    const handler = this.handlers.get(name);
+    if (!handler) {
+      logger.warning("No handler for task", { task: name });
+      return;
+    }
+    await handler(payload);
   }
 }
