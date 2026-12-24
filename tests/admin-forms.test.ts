@@ -198,7 +198,15 @@ describe("JSON, array and binary fields", () => {
     expect(parseFormBody(admin, { title: "x", meta: '"hello"' }).data.meta).toBe("hello");
   });
 
-  it.todo("reads a JSON string back after saving it (needs tempest-db-js 0.12.0)");
+  it("reads every JSON value back after saving it", async () => {
+    const events = panel.rows(EventModel);
+    for (const typed of ['"hello"', '"123"', "123", "true", '{"a": "b"}', "[1, null]"]) {
+      const { id } = await events.create({ ...FIELDS, meta: null });
+      const path = `/admin/m/event/${id}/edit`;
+      expect((await root.resubmit(path, { meta: typed })).status, typed).toBe(302);
+      expect((await events.getById(id)).meta, typed).toEqual(JSON.parse(typed));
+    }
+  });
 
   it("edits a list as JSON and refuses what is not one", () => {
     const tagged = new AdminModel({ model: TaggedModel });

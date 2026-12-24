@@ -17,7 +17,11 @@ import packageJson from "../package.json";
 let out = "";
 let err = "";
 
+/** The variables `config` reads, cleared so the shell running the tests has no say. */
+const SETTINGS = ["HOST", "PORT", "DEBUG", "DATABASE_URL", "CORS_ORIGINS"];
+
 beforeEach(() => {
+  for (const name of SETTINGS) vi.stubEnv(name, undefined);
   out = "";
   err = "";
   vi.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
@@ -31,6 +35,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -193,7 +198,7 @@ describe("cli config precedence", () => {
     try {
       await main(["config", "--dir", dir]);
       expect(JSON.parse(out)).toMatchObject({ PORT: 7777, HOST: "0.0.0.0" });
-      vi.unstubAllEnvs();
+      vi.stubEnv("PORT", undefined);
       out = "";
       await main(["config", "--dir", dir]);
       expect(JSON.parse(out)).toMatchObject({ PORT: 9999 });
