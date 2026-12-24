@@ -22,15 +22,36 @@ onlyDigits("(11) 99999-8888"); // "11999998888"
 Available: `isValidCpf`, `isValidCnpj`, `isValidCpfCnpj`, `isValidCep`,
 `isValidPhoneBr`, plus the matching `normalize*` (which throw on invalid input).
 
-## Zod fields
+## CNPJ with letters
 
-Each document has a Zod field that validates **and** normalizes to digits:
+Since July 2026 the Receita Federal issues CNPJs with letters in the first twelve
+positions. The two check digits are still numbers. Nothing changes in your code, the same
+functions read both:
 
 ```ts
-import { cpfField, phoneBrField, ufField, z } from "tempest-express-sdk";
+import { isValidCnpj, normalizeCnpj } from "tempest-express-sdk";
+
+isValidCnpj("11.222.333/0001-81"); // true
+isValidCnpj("12.ABC.345/01DE-35"); // true
+normalizeCnpj("12.abc.345/01de-35"); // "12ABC34501DE35"
+```
+
+The normalized form is always in upper case and has no mask, so the same company never has
+two spellings in the database.
+
+!!! tip "Store it as text"
+    Use `column.varchar(14)`. A numeric column, or `onlyDigits`, loses the letters.
+
+## Zod fields
+
+Each document has a Zod field that validates **and** normalizes, taking the mask off:
+
+```ts
+import { cnpjField, cpfField, phoneBrField, ufField, z } from "tempest-express-sdk";
 
 const customerSchema = z.object({
   cpf: cpfField, // "529.982.247-25" → "52998224725"
+  cnpj: cnpjField.optional(), // "12.abc.345/01de-35" → "12ABC34501DE35"
   phone: phoneBrField,
   uf: ufField, // "sp" → "SP"
 });
