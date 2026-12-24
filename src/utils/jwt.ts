@@ -72,11 +72,15 @@ export class JWTUtils {
   /**
    * @param secret - The signing key (HMAC secret or private key).
    * @param options - Algorithm, default TTL and optional issuer.
+   * @throws {Error} When the secret is empty, which an unset variable usually is.
    */
   constructor(
     private readonly secret: string,
     options: JWTUtilsOptions = {},
   ) {
+    if (secret.trim() === "") {
+      throw new Error("JWTUtils needs a secret; the one given is empty.");
+    }
     this.algorithm = options.algorithm ?? "HS256";
     this.defaultTtlSeconds = options.defaultTtlSeconds ?? 3600;
     this.issuer = options.issuer;

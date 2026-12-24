@@ -10,6 +10,7 @@
 
 import { z } from "@/schemas/base";
 import { looseBoolean } from "@/schemas/fields";
+import { rejectPublicDefaults } from "@/settings/publicDefaults";
 
 /** Server bind/runtime settings. Defaults bind to localhost. */
 export const serverSettingsShape = {
@@ -98,6 +99,9 @@ function withoutBlanks(
  * applies, or the parse fails when the field is required. The exception is a string
  * field that has neither a default nor `.optional()`, which receives the empty string.
  *
+ * With `NODE_ENV=production`, the secrets this SDK publishes a default for
+ * (`JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) must have another value.
+ *
  * Extend the base shape with project fields:
  *
  * ```ts
@@ -110,10 +114,13 @@ function withoutBlanks(
  * @param env - The environment source (defaults to `process.env`).
  * @returns The validated, frozen settings object.
  * @throws {z.ZodError} When required env vars are missing or malformed.
+ * @throws {Error} When a secret still has its published default in production.
  */
 export function loadSettings<S extends z.ZodType>(
   schema: S,
   env: NodeJS.ProcessEnv = process.env,
 ): Readonly<z.infer<S>> {
-  return Object.freeze(schema.parse(withoutBlanks(schema, env)));
+  const settings = schema.parse(withoutBlanks(schema, env));
+  rejectPublicDefaults(settings, env.NODE_ENV === "production");
+  return Object.freeze(settings);
 }

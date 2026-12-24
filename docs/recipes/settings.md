@@ -206,9 +206,12 @@ const jwt = new JWTUtils(settings.JWT_SECRET, {
 });
 ```
 
-!!! warning "Troque os segredos default"
-    `JWT_SECRET` e as chaves VAPID vêm com placeholders só para o app subir em
-    dev. Em produção, defina-os via ambiente — nunca comite segredos reais.
+!!! warning "Em produção, segredo público impede a subida"
+    `JWT_SECRET`, `MINIO_ACCESS_KEY` e `MINIO_SECRET_KEY` têm um valor padrão para o app
+    subir na sua máquina sem configurar nada. Esse valor está publicado no pacote: quem o
+    lê consegue assinar um token de qualquer usuário. Com `NODE_ENV=production`, o
+    `loadSettings` lança e diz quais variáveis faltam trocar; fora de produção, só registra
+    um aviso no log. Defina `NODE_ENV=production` no ambiente do servidor.
 
 ---
 

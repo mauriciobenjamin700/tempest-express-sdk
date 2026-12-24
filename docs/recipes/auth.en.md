@@ -47,8 +47,8 @@ class MemoryStore implements UserStore {
   }
 }
 
-// 2. Compose the service.
-const jwt = new JWTUtils(process.env.JWT_SECRET ?? "dev-secret");
+// 2. Compose the service. Without JWT_SECRET the constructor throws and the app does not start.
+const jwt = new JWTUtils(process.env.JWT_SECRET ?? "");
 const service = new UserAuthService({
   store: new MemoryStore(),
   password: new PasswordUtils(),

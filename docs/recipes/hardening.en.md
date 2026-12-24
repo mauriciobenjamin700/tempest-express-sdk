@@ -54,7 +54,7 @@ app.use(
 );
 
 // by authenticated user (JWT `sub` claim; falls back to IP for anonymous)
-const jwt = new JWTUtils(process.env.JWT_SECRET ?? "dev-secret");
+const jwt = new JWTUtils(process.env.JWT_SECRET ?? "");
 app.use(rateLimitMiddleware({ keyFunc: keyByJwtSubject(jwt) }));
 ```
 

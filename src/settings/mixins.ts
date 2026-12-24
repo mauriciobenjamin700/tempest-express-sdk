@@ -23,6 +23,7 @@
 import { DEFAULT_PREFETCH } from "@/queue/rabbit";
 import { z } from "@/schemas/base";
 import { looseBoolean, optionalLooseBoolean } from "@/schemas/fields";
+import { PUBLIC_DEFAULTS } from "@/settings/publicDefaults";
 import { DEFAULT_MAX_MESSAGE_BYTES } from "@/websockets/attach";
 
 /**
@@ -72,7 +73,7 @@ export const rabbitmqSettingsShape = {
 
 /** JWT signing/verification settings. */
 export const jwtSettingsShape = {
-  JWT_SECRET: z.string().default("change-me-change-me-change-me-32"),
+  JWT_SECRET: z.string().default(PUBLIC_DEFAULTS.JWT_SECRET),
   JWT_ALGORITHM: z.string().default("HS256"),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(1).default(3600),
   JWT_REFRESH_TTL_SECONDS: z.coerce
@@ -115,8 +116,8 @@ export const uploadSettingsShape = {
 /** MinIO / S3 object-storage settings. */
 export const minioSettingsShape = {
   MINIO_ENDPOINT: z.string().default("localhost:9000"),
-  MINIO_ACCESS_KEY: z.string().default("minioadmin"),
-  MINIO_SECRET_KEY: z.string().default("minioadmin"),
+  MINIO_ACCESS_KEY: z.string().default(PUBLIC_DEFAULTS.MINIO_ACCESS_KEY),
+  MINIO_SECRET_KEY: z.string().default(PUBLIC_DEFAULTS.MINIO_SECRET_KEY),
   MINIO_SECURE: looseBoolean(false),
   MINIO_REGION: z.string().default("us-east-1"),
   MINIO_DEFAULT_BUCKET: z.string().default("uploads"),

@@ -209,10 +209,12 @@ const jwt = new JWTUtils(settings.JWT_SECRET, {
 });
 ```
 
-!!! warning "Change the default secrets"
-    `JWT_SECRET` and the VAPID keys ship with placeholders just so the app boots
-    in dev. In production, set them via the environment — never commit real
-    secrets.
+!!! warning "In production, a public secret stops the start"
+    `JWT_SECRET`, `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` have a default so the app
+    starts on your machine with nothing configured. That value is published in the
+    package: whoever reads it can sign a token for any user. With `NODE_ENV=production`,
+    `loadSettings` throws and says which variables to change; elsewhere it only logs a
+    warning. Set `NODE_ENV=production` in the environment of the server.
 
 ---
 
