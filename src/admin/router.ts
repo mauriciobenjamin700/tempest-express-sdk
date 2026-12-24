@@ -2017,13 +2017,16 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       }
 
       const names = inlineFieldNames(childAdmin, inline);
-      const rows: InlineRow[] =
-        rejected?.inline === inline
-          ? rejected.rows
-          : shown.map((stored) => ({
-              key: String(stored[childAdmin.identityField]),
-              stored,
-            }));
+      const failed = new Map(
+        rejected?.inline === inline ? rejected.rows.map((row) => [row.key, row]) : [],
+      );
+      const rows: InlineRow[] = shown.map((stored) => {
+        const key = String(stored[childAdmin.identityField]);
+        const typed = failed.get(key);
+        failed.delete(key);
+        return typed ?? { key, stored };
+      });
+      rows.push(...failed.values());
       const toView = (row: InlineRow): AdminInlineRowView => ({
         key: row.key,
         cells: [],

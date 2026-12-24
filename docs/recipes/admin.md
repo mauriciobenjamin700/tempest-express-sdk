@@ -699,7 +699,8 @@ salvo num submit só que faz criação, edição e exclusão de uma vez.
 - Linha extra deixada como veio, com os defaults, é ignorada — submeter o formset
   sem preencher o extra não cria filho vazio.
 - Linha que falha na validação volta com o que o operador digitou e o erro por
-  campo; as outras linhas do mesmo submit são gravadas.
+  campo; as outras linhas do mesmo submit são gravadas e continuam na página, ao
+  lado dela.
 
 !!! danger "A FK do pai fica fora do formset"
     A coluna que aponta para o pai não é oferecida como campo: o pai daquela

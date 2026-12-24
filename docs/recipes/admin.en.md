@@ -703,7 +703,8 @@ single submit that creates, edits and deletes at once.
 - An add row left as it came, defaults included, is skipped — submitting the
   formset without filling the extra row does not create an empty child.
 - A row that fails validation comes back with what the operator typed plus the
-  per-field error, while the other rows in the same submit are saved.
+  per-field error, while the other rows in the same submit are saved and stay on
+  the page next to it.
 
 !!! danger "The parent foreign key stays out of the formset"
     The column pointing at the parent is not offered as a field: a row's parent

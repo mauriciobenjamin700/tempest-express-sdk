@@ -357,6 +357,22 @@ describe("the blank row of a formset", () => {
     expect(fields["row.new2.sku"]?.value).toBe("");
     expect(await skus()).toEqual([]);
   });
+
+  it("comes back among the rows that were fine, not instead of them", async () => {
+    const kept = await item("A");
+    const wrong = await item("B");
+    const response = await save("order_item", {
+      [`row.${kept}.sku`]: "A2",
+      [`row.${wrong}.sku`]: "",
+      "row.new1.size": "m",
+    });
+    expect(response.status).toBe(400);
+    const fields = controls(await response.text());
+    expect(fields[`row.${kept}.sku`]?.value).toBe("A2");
+    expect(fields[`row.${wrong}.sku`]?.value).toBe("");
+    expect(fields["row.new1.size"]?.value).toBe("m");
+    expect((await skus()).sort()).toEqual(["A2", "B"]);
+  });
 });
 
 describe("the rows of a formset", () => {
