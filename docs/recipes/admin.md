@@ -824,7 +824,9 @@ política quanto para a trilha de auditoria:
     restrito acima.
 
 Outras guardas: `requireWhereOnWrites` (default `true`) recusa `UPDATE`/`DELETE`
-sem `WHERE`, inclusive dentro de CTE; `allowTables`/`denyTables` restringem as
+sem `WHERE`, inclusive dentro de CTE — e um `WHERE` que não lê coluna nenhuma
+(`WHERE true`, `WHERE 1 = 1`) não limita nada, então conta como ausente;
+`allowTables`/`denyTables` restringem as
 tabelas — com allowlist, statement que não nomeia tabela nenhuma também é
 recusado, para `allowTables` falhar fechado, e com denylist é recusado o
 statement que o parser não lê, porque as tabelas dele são desconhecidas;

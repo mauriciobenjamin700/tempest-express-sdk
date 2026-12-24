@@ -828,7 +828,9 @@ policy and for the audit trail:
     restricted role above.
 
 Other guards: `requireWhereOnWrites` (default `true`) refuses an `UPDATE`/`DELETE`
-with no `WHERE`, inside a CTE too; `allowTables`/`denyTables` restrict the tables
+with no `WHERE`, inside a CTE too — and a `WHERE` that reads no column
+(`WHERE true`, `WHERE 1 = 1`) limits nothing, so it counts as none;
+`allowTables`/`denyTables` restrict the tables
 — with an allow list, a statement naming no table at all is refused too, so
 `allowTables` fails closed, and with a deny list a statement the parser cannot
 read is refused, because its tables are unknown; `maxRows` (default 200) bounds

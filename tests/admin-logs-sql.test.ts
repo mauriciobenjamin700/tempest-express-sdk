@@ -564,6 +564,59 @@ describe("SQL analysis and policy", () => {
     }
   });
 
+  it("takes a WHERE that names no column for no WHERE at all", async () => {
+    const parser = await loadSqlParser();
+    const constant = [
+      "true",
+      "1",
+      "1 = 1",
+      "'a' = 'a'",
+      "NOT false",
+      "NULL IS NULL",
+      "now() > '2020-01-01'",
+      "EXISTS (SELECT 1)",
+      "EXISTS (SELECT * FROM orders)",
+      "(SELECT count(*) FROM orders) > 0",
+    ];
+    const scoped = [
+      "id = 1",
+      "users.id = 1",
+      "active",
+      "id IS NOT NULL",
+      "lower(name) = 'x'",
+      "id IN (1, 2)",
+      "EXISTS (SELECT 1 FROM orders WHERE orders.user_id = users.id)",
+    ];
+    for (const dialect of ["postgresql", "sqlite", "mysql"]) {
+      for (const write of ["DELETE FROM users", "UPDATE users SET a = 1"]) {
+        for (const where of constant) {
+          const { unscopedWrite } = analyzeSql(
+            `${write} WHERE ${where}`,
+            dialect,
+            parser,
+          );
+          expect(unscopedWrite, `${dialect}: ${write} WHERE ${where}`).toBe(true);
+        }
+        for (const where of scoped) {
+          const { unscopedWrite } = analyzeSql(
+            `${write} WHERE ${where}`,
+            dialect,
+            parser,
+          );
+          expect(unscopedWrite, `${dialect}: ${write} WHERE ${where}`).toBe(false);
+        }
+      }
+    }
+    for (const [dialect, unscoped] of [
+      ["postgresql", false],
+      ["sqlite", false],
+      ["mysql", true],
+    ] as const) {
+      const sql = `DELETE FROM users WHERE "id" = 1`;
+      expect(analyzeSql(sql, dialect, parser).unscopedWrite, dialect).toBe(unscoped);
+    }
+  });
+
   it("refuses an unscoped write inside a CTE", async () => {
     const parser = await loadSqlParser();
     const verdict = checkSqlPolicy(

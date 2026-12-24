@@ -167,7 +167,7 @@ export interface SqlAnalysis {
   tables: string[];
   /** Whether the parser understood the text at all. */
   parsed: boolean;
-  /** Whether any statement mutates rows without a `WHERE`. */
+  /** Whether any statement mutates rows without a `WHERE` that reads a column. */
   unscopedWrite: boolean;
 }
 
@@ -181,7 +181,8 @@ export interface SqlConsolePolicy {
   denyTables?: readonly string[];
   /**
    * Refuse an `UPDATE`/`DELETE` with no `WHERE`, wherever in the statement it is.
-   * Default `true`.
+   * One that reads no column (`WHERE true`, `WHERE 1 = 1`) limits nothing and counts
+   * as absent. Default `true`.
    */
   requireWhereOnWrites?: boolean;
   /** Rows returned to the browser. Default `200`. */
@@ -254,6 +255,26 @@ function calledFunction(node: SqlNode): string | null {
 }
 
 /**
+ * Tell whether an expression reads a column anywhere, subqueries included.
+ *
+ * `SELECT *` inside a subquery does not count: `EXISTS (SELECT * FROM orders)` is
+ * the same for every row. SQLite's parser reports a quoted identifier as a string,
+ * and there `"id" = 1` compares the column; in MySQL the same text is a string.
+ *
+ * @param node - The expression.
+ * @param dialect - The parser dialect.
+ * @returns `false` for an expression that is the same for every row.
+ */
+function readsColumn(node: unknown, dialect: string): boolean {
+  if (typeof node !== "object" || node === null) return false;
+  if (Array.isArray(node)) return node.some((item) => readsColumn(item, dialect));
+  const { type, column } = node as SqlNode;
+  if (type === "column_ref") return column !== "*";
+  if (type === "double_quote_string") return dialect === "sqlite";
+  return Object.values(node).some((child) => readsColumn(child, dialect));
+}
+
+/**
  * Tell whether an insert may overwrite a row that already exists: `REPLACE`,
  * `INSERT OR REPLACE`, `ON DUPLICATE KEY UPDATE`, `ON CONFLICT … DO UPDATE`.
  *
@@ -316,7 +337,11 @@ export function analyzeSql(sql: string, dialect: string, parser: SqlParser): Sql
       capabilities.add(capability);
     }
     if (overwritesRows(current)) capabilities.add(SqlCapability.UPDATE);
-    if ((type === "update" || type === "delete") && current.table && !current.where) {
+    if (
+      (type === "update" || type === "delete") &&
+      current.table &&
+      !readsColumn(current.where, dialect)
+    ) {
       unscopedWrite = true;
     }
     if (type === "into") visitInto(current);
@@ -402,7 +427,7 @@ export function checkSqlPolicy(
   if ((policy.requireWhereOnWrites ?? true) && analysis.unscopedWrite) {
     return {
       allowed: false,
-      reason: "An UPDATE or DELETE without a WHERE clause is refused.",
+      reason: "An UPDATE or DELETE without a WHERE that names a column is refused.",
     };
   }
 
