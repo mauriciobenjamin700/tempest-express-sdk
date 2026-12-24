@@ -9,6 +9,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { sendError } from "@/api/errors";
 import { HTTP_500_LOG_FILE, LEVEL_LOG_FILES } from "@/utils/log";
 import { type RequestHandler, Router } from "express";
 
@@ -93,9 +94,11 @@ export function makeLogsRouter(options: LogsRouterOptions): Router {
     const source = (req.query.source as LogSource) ?? "all";
     const validSources: LogSource[] = ["all", "debug", "info", "warning", "error", "500"];
     if (!validSources.includes(source)) {
-      res
-        .status(422)
-        .json({ detail: "Invalid log source", code: "VALIDATION_ERROR", details: {} });
+      sendError(req, res, 422, {
+        detail: "Invalid log source",
+        code: "VALIDATION_ERROR",
+        details: {},
+      });
       return;
     }
     const page = Math.max(1, Number(req.query.page) || 1);

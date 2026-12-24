@@ -9,6 +9,40 @@ to [SemVer](https://semver.org/).
     (0.2.0–0.11.0) lives in the repository's
     [`CHANGELOG.md`](https://github.com/mauriciobenjamin700/tempest-express-sdk/blob/main/CHANGELOG.md).
 
+## [0.33.0] — 2026-12-24
+
+What an existing service needed to replace its own error handling and OpenAPI
+post-processing with the SDK's.
+
+### Changed
+
+- **Behavior change: a request body Express refuses is a 4xx, not a 500.** Malformed JSON
+  answers 400 `INVALID_REQUEST_BODY`, a body over `jsonLimit` answers 413
+  `REQUEST_BODY_TOO_LARGE`, and an unknown encoding answers 415 `UNSUPPORTED_MEDIA_TYPE`.
+  They used to reach the catch-all handler, so any client could fill the 5xx log and its
+  alerts with its own typos.
+
+### Added
+
+- **api**: `renderError` reshapes the error body for the whole application. It covers the
+  exception handlers and the middlewares that answer on their own (rate limit, CSRF, body
+  size, draining, webhook signature, logs router). A service whose clients already read
+  `error` instead of `detail` can now adopt the handlers. `setErrorRenderer` and
+  `sendError` expose the same mechanism to an app the SDK did not build.
+- **api**: `mapValidationError` decides which exception a `ZodError` becomes: status, code
+  and shape of the issues.
+- **api**: `logger` sends the error records to the service's own logger.
+- **openapi**: `tags` describes the tag groups and sets their order.
+- **openapi**: `nullInNullableEnums: false` drops the `null` from the enums marked
+  `nullable`, for client generators that turn it into a `"None"` member. The default keeps
+  what OpenAPI 3.0.3 asks for.
+
+### Fixed
+
+- **api**: an `AppException` or a `ZodError` thrown after the response started was logged as
+  `Cannot set headers after they are sent`, the failure of the attempt to answer it. The
+  original error is logged and Express closes the connection.
+
 ## [0.32.0] — 2026-09-06
 
 ### Added

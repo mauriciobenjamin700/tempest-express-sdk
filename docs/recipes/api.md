@@ -67,9 +67,9 @@ Todas opcionais. As mais usadas:
 | `corsOrigins` | `string \| string[] \| false` | `false` (sem CORS) | Libera origens. `"*"` ou lista. |
 | `health` | `HealthRouterOptions \| false` | monta `/health` | Health check; `false` remove. |
 | `configure` | `(app) => void \| Promise` | — | Monta routers e paths OpenAPI. |
-| `openapi` | `CreateAppOpenApi` | — | Liga Swagger/Redoc (seção 4). |
+| `openapi` | `CreateAppOpenApi` | — | Liga Swagger/Redoc (seção 5). |
 | `catalog` | `MessageCatalog` | — | Mensagens de erro localizadas. |
-| `errorHandling` | opções | — | Repassado ao handler de exceções. |
+| `errorHandling` | opções | — | Formato, validação e log dos erros (seção 4). |
 | `jsonLimit` | `string` | `"100kb"` | Tamanho máximo do body JSON. |
 
 Exemplo cabeado:
@@ -108,7 +108,77 @@ const app = await createApp({
 
 ---
 
-## 4. Documentação automática (OpenAPI → Swagger + Redoc)
+## 4. O corpo do erro
+
+Todo erro sai no envelope `{ detail, code, details }`. Três opções de `errorHandling`
+mudam o que ele diz e onde é registrado.
+
+### Outro formato: `renderError`
+
+Para adotar o SDK num serviço cujos clientes já leem outro campo:
+
+```ts
+const app = await createApp({
+  errorHandling: {
+    renderError: ({ detail, code, details }) => ({ error: detail, code, details }),
+  },
+});
+// 404 → { "error": "Resource not found", "code": "NOT_FOUND", "details": {} }
+```
+
+Vale para o app inteiro: exceção, rota inexistente, validação, 500 **e** os middlewares que
+respondem sozinhos (rate limit, CSRF, tamanho do corpo, desligamento, assinatura de
+webhook). O `detail` já chega traduzido quando há `catalog`.
+
+!!! tip "Num app que o `createApp` não montou"
+    `registerExceptionHandlers(app, { renderError })` faz o mesmo. Se você usa só os
+    middlewares, chame `setErrorRenderer(app, renderError)`. Para responder um erro seu no
+    mesmo formato, use `sendError(req, res, status, envelope)`.
+
+### Outra resposta para validação: `mapValidationError`
+
+Um `ZodError` vira 422 `VALIDATION_ERROR` com as issues do zod. Se o contrato da sua API é
+outro, devolva a exceção que ele deve virar:
+
+```ts
+errorHandling: {
+  mapValidationError: (error) =>
+    new AppException({
+      message: "Invalid request",
+      code: "INVALID_REQUEST",
+      statusCode: 400,
+      details: {
+        issues: error.issues.map(({ path, message }) => ({
+          field: path.join("."),
+          message,
+        })),
+      },
+    }),
+},
+```
+
+O handler fica só com `schema.parse(req.query)`: o Express 5 encaminha o erro.
+
+### Outro logger: `logger`
+
+Qualquer objeto com `log(level, message, extra)`. Com o pino:
+
+```ts
+const levels = { debug: "debug", info: "info", warning: "warn", error: "error" } as const;
+
+errorHandling: {
+  logger: { log: (level, message, extra) => pinoLogger[levels[level]](extra, message) },
+},
+```
+
+!!! info "Corpo que o Express recusa é erro do cliente"
+    JSON malformado responde **400** `INVALID_REQUEST_BODY`; corpo acima do `jsonLimit`,
+    **413** `REQUEST_BODY_TOO_LARGE`; codificação desconhecida, **415**
+    `UNSUPPORTED_MEDIA_TYPE`. O corpo recebido nunca volta na resposta.
+
+---
+
+## 5. Documentação automática (OpenAPI → Swagger + Redoc)
 
 Aqui está o pulo do gato: como cada schema Zod do SDK carrega `.openapi()`,
 descrições e exemplos fluem direto para a documentação. O fluxo tem 3 passos.
@@ -221,12 +291,19 @@ Opções do bloco `openapi` (`CreateAppOpenApi`):
 | `registry` | — (obrigatório) | O registry populado. |
 | `info` | — (obrigatório) | `{ title, version, description? }`. |
 | `servers` | — | Lista `{ url, description? }`. |
+| `tags` | — | Grupos `{ name, description? }`, na ordem em que a doc os mostra. |
+| `nullInNullableEnums` | `true` | `false` tira o `null` da lista de um enum `nullable`. |
 | `v31` | `false` | Emite OpenAPI 3.1 no lugar de 3.0. |
 | `jsonPath` | `/openapi.json` | Rota do JSON. |
 | `swaggerPath` | `/docs` | Mount do Swagger; `false` desliga. |
 | `redocPath` | `/redoc` | Mount do Redoc; `false` desliga. |
 | `swagger` | — | `{ title?, favicon?, ui? }` da página do Swagger. |
 | `redoc` | — | `{ title?, favicon?, bundle?, bundlePath?, scriptUrl? }` da página do Redoc. |
+
+!!! tip "Quando usar `nullInNullableEnums: false`"
+    O OpenAPI 3.0.3 pede o `null` dentro do `enum`, além do `nullable: true`. Alguns
+    geradores de cliente leem a lista ao pé da letra e criam um membro `NONE = "None"`, um
+    texto que a API nunca envia. Se o seu cliente gerado tem esse membro, desligue.
 
 ### Favicon: as duas páginas já trazem um
 
@@ -359,7 +436,7 @@ redoc: { scriptUrl: "/vendor/redoc.standalone.js" }     // URL que você já ser
 
 ---
 
-## 5. Montando a doc manualmente (avançado)
+## 6. Montando a doc manualmente (avançado)
 
 Se você não usa `createApp` (app Express legado, por exemplo), monte as peças na
 mão:

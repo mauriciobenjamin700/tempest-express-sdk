@@ -6,8 +6,9 @@ retentativas duplicadas (idempotência), desligamento gracioso, correlação de
 logs e métricas por request. É o porte fiel de `api.middlewares` do
 `tempest-fastapi-sdk`.
 
-Todos respeitam o mesmo envelope de erro do SDK (`{ detail, code, details }`) e
-não têm dependências externas.
+Todos respeitam o mesmo envelope de erro do SDK (`{ detail, code, details }`), ou o
+formato que você der em [`renderError`](api.md#outro-formato-rendererror), e não têm
+dependências externas.
 
 !!! tip "Ordem importa"
     Middlewares rodam na ordem em que você os registra. A ordem recomendada:

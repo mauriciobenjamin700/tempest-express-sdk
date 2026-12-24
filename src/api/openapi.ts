@@ -44,12 +44,32 @@ export interface OpenApiInfo {
   description?: string;
 }
 
+/** A tag operations are grouped under, with what the docs say about the group. */
+export interface OpenApiTag {
+  /** The name operations refer to in their own `tags`. */
+  name: string;
+  /** Text shown above the group (Markdown supported by the renderers). */
+  description?: string;
+}
+
 /** Options for {@link generateOpenApiDocument}. */
 export interface GenerateOpenApiOptions {
   /** The document `info` block. */
   info: OpenApiInfo;
   /** Server entries (`{ url, description }`). */
   servers?: Array<{ url: string; description?: string }>;
+  /** Tag groups, in the order the docs show them. */
+  tags?: OpenApiTag[];
+  /**
+   * Keep the `null` a nullable enum carries in its `enum` list. Default `true`.
+   *
+   * OpenAPI 3.0.3 asks for it: `nullable: true` alone does not let null through a
+   * closed list. Some client generators read the list literally and emit a member
+   * named after the string `"None"`, which the API never sends; `false` drops the
+   * null from the enums marked `nullable`. OpenAPI 3.1 has no `nullable`, so the
+   * option has no effect there.
+   */
+  nullInNullableEnums?: boolean;
   /** Emit OpenAPI 3.1 instead of 3.0. Default `false` (3.0). */
   v31?: boolean;
 }
@@ -131,10 +151,27 @@ export function createOpenApiRegistry(): OpenAPIRegistry {
 }
 
 /**
+ * Drop the `null` from every enum marked `nullable`, in place.
+ *
+ * An enum holding null **without** `nullable` is left alone: there the list is the
+ * only statement that null is allowed.
+ *
+ * @param node - Any node of the document.
+ */
+function dropNullFromNullableEnums(node: unknown): void {
+  if (node === null || typeof node !== "object") return;
+  const record = node as Record<string, unknown>;
+  if (record.nullable === true && Array.isArray(record.enum)) {
+    record.enum = record.enum.filter((value) => value !== null);
+  }
+  for (const child of Object.values(record)) dropNullFromNullableEnums(child);
+}
+
+/**
  * Generate an OpenAPI document from a populated registry.
  *
  * @param registry - The registry holding registered schemas and paths.
- * @param options - The `info` block, optional servers and version flag.
+ * @param options - The `info` block, optional servers, tags and version flag.
  * @returns The generated OpenAPI document (plain object, JSON-serializable).
  */
 export function generateOpenApiDocument(
@@ -151,8 +188,10 @@ export function generateOpenApiDocument(
         : {}),
     },
     ...(options.servers !== undefined ? { servers: options.servers } : {}),
+    ...(options.tags !== undefined ? { tags: options.tags } : {}),
   };
   const Generator = options.v31 ? OpenApiGeneratorV31 : OpenApiGeneratorV3;
   const document = new Generator(registry.definitions).generateDocument(config);
+  if (options.nullInNullableEnums === false) dropNullFromNullableEnums(document);
   return document as unknown as Record<string, unknown>;
 }

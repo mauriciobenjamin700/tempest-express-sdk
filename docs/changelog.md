@@ -9,6 +9,40 @@ Todas as mudanças relevantes deste projeto são documentadas aqui. O formato se
     (0.2.0–0.11.0) vive no [`CHANGELOG.md`](https://github.com/mauriciobenjamin700/tempest-express-sdk/blob/main/CHANGELOG.md)
     do repositório.
 
+## [0.33.0] — 2026-12-24
+
+O que um serviço existente precisava para trocar o tratamento de erro e o pós-processamento
+do OpenAPI próprios pelos do SDK.
+
+### Alterado
+
+- **Mudança de comportamento: corpo que o Express recusa é 4xx, não 500.** JSON malformado
+  responde 400 `INVALID_REQUEST_BODY`, corpo acima do `jsonLimit` responde 413
+  `REQUEST_BODY_TOO_LARGE` e codificação desconhecida responde 415
+  `UNSUPPORTED_MEDIA_TYPE`. Antes caíam no handler genérico, e qualquer cliente enchia o
+  log de 5xx, e os alertas dele, com o próprio erro de digitação.
+
+### Adicionado
+
+- **api**: `renderError` muda o formato do corpo de erro no app inteiro. Cobre os handlers
+  de exceção e os middlewares que respondem sozinhos (rate limit, CSRF, tamanho do corpo,
+  desligamento, assinatura de webhook, router de logs). Um serviço cujos clientes já leem
+  `error` no lugar de `detail` agora pode adotar os handlers. `setErrorRenderer` e
+  `sendError` expõem o mesmo mecanismo para um app que o SDK não montou.
+- **api**: `mapValidationError` decide em que exceção um `ZodError` se transforma: status,
+  código e formato das issues.
+- **api**: `logger` manda os registros de erro para o logger do próprio serviço.
+- **openapi**: `tags` descreve os grupos de tag e define a ordem deles.
+- **openapi**: `nullInNullableEnums: false` tira o `null` dos enums marcados `nullable`,
+  para gerador de cliente que o transforma num membro `"None"`. O default mantém o que o
+  OpenAPI 3.0.3 pede.
+
+### Corrigido
+
+- **api**: uma `AppException` ou um `ZodError` lançado depois do início da resposta ia para o
+  log como `Cannot set headers after they are sent`, a falha da tentativa de respondê-lo. O
+  erro original é registrado e o Express fecha a conexão.
+
 ## [0.32.0] — 2026-09-06
 
 ### Adicionado

@@ -8,6 +8,7 @@
  * so a rolling deploy never cuts an in-flight request mid-response.
  */
 
+import { sendError } from "@/api/errors";
 import type { RequestHandler } from "express";
 
 /** Options for {@link GracefulShutdown}. */
@@ -51,7 +52,7 @@ export class GracefulShutdown {
       if (this.draining && !this.exempt.has(req.path)) {
         res.setHeader("Retry-After", String(this.retryAfterSeconds));
         res.setHeader("Connection", "close");
-        res.status(503).json({
+        sendError(req, res, 503, {
           detail: "Server is shutting down.",
           code: "SERVICE_UNAVAILABLE",
           details: {},

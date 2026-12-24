@@ -14,7 +14,8 @@
  */
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import type { Request, RequestHandler } from "express";
+import { sendError } from "@/api/errors";
+import type { Request, RequestHandler, Response } from "express";
 
 /** Default cookie holding the CSRF token. */
 export const CSRF_COOKIE_NAME = "csrf_token";
@@ -76,8 +77,8 @@ export function csrfMiddleware(options: CsrfOptions = {}): RequestHandler {
   const headerName = options.headerName ?? CSRF_HEADER_NAME;
   const excludePaths = options.excludePaths ?? [];
 
-  const reject = (res: Parameters<RequestHandler>[1], message: string): void => {
-    res.status(403).json({ detail: message, code: "CSRF_FAILED", details: {} });
+  const reject = (req: Request, res: Response, message: string): void => {
+    sendError(req, res, 403, { detail: message, code: "CSRF_FAILED", details: {} });
   };
 
   return (req, res, next) => {
@@ -92,11 +93,11 @@ export function csrfMiddleware(options: CsrfOptions = {}): RequestHandler {
     const cookieToken = readCookie(req, cookieName);
     const headerToken = req.header(headerName);
     if (!cookieToken || !headerToken) {
-      reject(res, "CSRF token missing.");
+      reject(req, res, "CSRF token missing.");
       return;
     }
     if (!safeEqual(cookieToken, headerToken)) {
-      reject(res, "CSRF token mismatch.");
+      reject(req, res, "CSRF token mismatch.");
       return;
     }
     next();

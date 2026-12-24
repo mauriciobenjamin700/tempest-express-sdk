@@ -5,8 +5,9 @@ Express service: abuse (rate limit), oversize payloads, CSRF, duplicate retries
 (idempotency), graceful shutdown, log correlation and per-request metrics. It's
 the faithful port of `api.middlewares` from `tempest-fastapi-sdk`.
 
-They all honor the SDK error envelope (`{ detail, code, details }`) and have no
-external dependencies.
+They all honor the SDK error envelope (`{ detail, code, details }`), or the shape you
+give in [`renderError`](api.md#another-shape-rendererror), and have no external
+dependencies.
 
 !!! tip "Order matters"
     Middlewares run in the order you register them. Recommended order:
