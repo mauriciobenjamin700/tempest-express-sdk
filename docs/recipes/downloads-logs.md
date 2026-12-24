@@ -154,6 +154,10 @@ combine com `logEntrySchema` para tipar cada item.
 `timestamp` de cada registro. Um registro sem `timestamp` fica ao lado do vizinho
 que está antes dele no arquivo.
 
+Os arquivos são lidos linha a linha, e só a página pedida fica na memória: um log de
+vários gigabytes demora, mas não derruba o serviço. Para a mesma leitura no seu código,
+use `readNewestLogEntries(dir, source, { skip, take, accept })`.
+
 ---
 
 ## Recapitulando

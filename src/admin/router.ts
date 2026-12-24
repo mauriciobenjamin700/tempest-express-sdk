@@ -90,7 +90,7 @@ import {
 import type { AdminInline } from "@/admin/inlines";
 import {
   type AdminLogEntry,
-  filterLogEntries,
+  matchesLogTerm,
   renderLogEntriesJson,
   renderLogEntriesMarkdown,
   toLogEntry,
@@ -144,7 +144,7 @@ import type {
   AdminBusinessCardView,
 } from "@/admin/templates";
 import { resolveAdminTheme } from "@/admin/theme";
-import { type LogSource, readLogEntries } from "@/api/logs";
+import { type LogSource, type LogWindow, readNewestLogEntries } from "@/api/logs";
 import { JSONLogger } from "@/core";
 import { BaseRepository } from "@/db";
 import type { AsyncEngine, AsyncSession, Column, Condition, WhereInput } from "@/db";
@@ -845,10 +845,12 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       guarded(async (req, res) => {
         const state = await authenticate(req, res);
         if (state === null) return;
-        const { entries, source, search } = await readLogs(req, logDir);
         const page = Math.max(1, Number.parseInt(queryString(req.query.page), 10) || 1);
-        const start = (page - 1) * LOG_PAGE_SIZE;
-        const pages = Math.max(1, Math.ceil(entries.length / LOG_PAGE_SIZE));
+        const { entries, total, source, search } = await readLogs(req, logDir, {
+          skip: (page - 1) * LOG_PAGE_SIZE,
+          take: LOG_PAGE_SIZE,
+        });
+        const pages = Math.max(1, Math.ceil(total / LOG_PAGE_SIZE));
         const exportUrl = (format: string): string =>
           `${prefix}/logs/export?${buildQuery({ source, q: search, format })}`;
         const pageUrl = (target: number): string =>
@@ -863,7 +865,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
               selected: value === source,
             })),
             query: search,
-            rows: entries.slice(start, start + LOG_PAGE_SIZE).map((entry) => ({
+            rows: entries.map((entry) => ({
               level: entry.level,
               timestamp: entry.timestamp,
               logger: entry.logger,
@@ -874,7 +876,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
                 value: typeof value === "string" ? value : JSON.stringify(value),
               })),
             })),
-            total: entries.length,
+            total,
             page,
             pages,
             prevUrl: page > 1 ? pageUrl(page - 1) : null,
@@ -893,17 +895,14 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         const state = await authenticate(req, res);
         if (state === null) return;
         const format = queryString(req.query.format) === "json" ? "json" : "md";
-        const { entries, source, search } = await readLogs(req, logDir);
-        const window = entries.slice(0, LOG_EXPORT_MAX);
+        const { entries, total, source, search } = await readLogs(req, logDir, {
+          take: LOG_EXPORT_MAX,
+        });
 
         const payload =
           format === "json"
-            ? renderLogEntriesJson(window)
-            : renderLogEntriesMarkdown(window, {
-                source,
-                query: search,
-                total: entries.length,
-              });
+            ? renderLogEntriesJson(entries)
+            : renderLogEntriesMarkdown(entries, { source, query: search, total });
         res
           .status(200)
           .type(format === "json" ? "application/json" : "text/markdown; charset=utf-8")
@@ -2186,21 +2185,29 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    *
    * @param req - The inbound request.
    * @param dir - The log directory.
-   * @returns The matching entries newest-first, plus the resolved selectors.
+   * @param window - Which of the matching entries to read.
+   * @returns The entries newest-first, how many match, and the resolved selectors.
    */
   async function readLogs(
     req: Request,
     dir: string,
-  ): Promise<{ entries: AdminLogEntry[]; source: LogSource; search: string }> {
+    window: LogWindow,
+  ): Promise<{
+    entries: AdminLogEntry[];
+    total: number;
+    source: LogSource;
+    search: string;
+  }> {
     const requested = queryString(req.query.source);
     const source = (LOG_SOURCES as readonly string[]).includes(requested)
       ? (requested as LogSource)
       : "all";
     const search = queryString(req.query.q);
-    const raw = await readLogEntries(dir, source);
-    const entries = filterLogEntries(raw.map(toLogEntry), search);
-    entries.reverse();
-    return { entries, source, search };
+    const { items, total } = await readNewestLogEntries(dir, source, {
+      ...window,
+      accept: (record) => matchesLogTerm(toLogEntry(record), search),
+    });
+    return { entries: items.map(toLogEntry), total, source, search };
   }
 
   /**

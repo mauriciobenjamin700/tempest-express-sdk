@@ -9,6 +9,7 @@ import {
   configureFileLogging,
   makeLogsRouter,
   readLogEntries,
+  readNewestLogEntries,
   resolveDownloadPath,
   sendBytesDownload,
   sendFileDownload,
@@ -167,7 +168,61 @@ describe("reading several log files as one", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it.todo("orders the records JSONLogger writes, once the file sink stamps them");
+  it("orders the records JSONLogger writes to different files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "logs-"));
+    const files = configureFileLogging({ dir });
+    vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const logger = new JSONLogger("orders");
+    for (const [index, level] of (["error", "info", "error"] as const).entries()) {
+      logger[level](`m${index}`);
+      await new Promise((resolve) => setTimeout(resolve, 3));
+    }
+    await vi.waitFor(async () => {
+      const entries = await readLogEntries(dir, "all");
+      expect(entries.map((entry) => entry.message)).toEqual(["m0", "m1", "m2"]);
+    });
+    vi.restoreAllMocks();
+    files.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reads the same window whether or not it kept the whole files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "logs-"));
+    const record = (n: number): object => ({
+      message: `m${n}`,
+      odd: n % 2 === 1,
+      ...(n % 5 === 0 ? {} : { timestamp: new Date(1.7e12 + n * 1000).toISOString() }),
+    });
+    const numbers = Array.from({ length: 300 }, (_, index) => index + 1);
+    lines(dir, "info.log", numbers.filter((n) => n % 3 !== 0).map(record));
+    lines(dir, "error.log", numbers.filter((n) => n % 3 === 0).map(record));
+    const newestFirst = (await readLogEntries(dir, "all")).reverse();
+    expect(newestFirst).toHaveLength(300);
+    for (const [skip, take] of [
+      [0, 1],
+      [0, 7],
+      [14, 7],
+      [290, 20],
+      [400, 10],
+    ] as const) {
+      const all = await readNewestLogEntries(dir, "all", { skip, take });
+      expect(all, `${skip}+${take}`).toEqual({
+        items: newestFirst.slice(skip, skip + take),
+        total: 300,
+      });
+      const odd = await readNewestLogEntries(dir, "all", {
+        skip,
+        take,
+        accept: (entry) => entry.odd === true,
+      });
+      expect(odd, `odd ${skip}+${take}`).toEqual({
+        items: newestFirst.filter((entry) => entry.odd).slice(skip, skip + take),
+        total: 150,
+      });
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("makeLogsRouter", () => {

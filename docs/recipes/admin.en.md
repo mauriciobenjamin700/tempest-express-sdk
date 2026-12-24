@@ -858,6 +858,11 @@ with no `WHERE`, inside a CTE too — and a `WHERE` that reads no column
 read is refused, because its tables are unknown; `maxRows` (default 200) bounds
 what comes back to the browser.
 
+!!! warning "`maxRows` does not bound what the database returns"
+    The operator's SQL runs as written, so `SELECT * FROM events` brings the whole table
+    into the service's memory before the cut. On a large table, write a `LIMIT`, and give
+    the database user a `statement_timeout`.
+
 **Every attempt** — allowed or refused — reaches `onAudit` with the SQL, the
 operator, the verdict, the reason, the duration and the row count. A hook that
 throws is logged and swallowed: an audit trail that can break the thing it audits

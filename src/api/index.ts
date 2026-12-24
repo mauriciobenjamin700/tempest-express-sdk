@@ -83,5 +83,8 @@ export {
   type LogSource,
   type LogsRouterOptions,
   makeLogsRouter,
+  type LogWindow,
+  type LogWindowResult,
   readLogEntries,
+  readNewestLogEntries,
 } from "@/api/logs";

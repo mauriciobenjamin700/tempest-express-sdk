@@ -7,7 +7,7 @@
  * (this exposes operational data) with any middleware you pass in `guards`.
  */
 
-import { readFile } from "node:fs/promises";
+import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 import { sendError } from "@/api/errors";
 import { HTTP_500_LOG_FILE, LEVEL_LOG_FILES } from "@/utils/log";
@@ -39,12 +39,61 @@ function filesFor(dir: string, source: LogSource): string[] {
   return [join(dir, LEVEL_LOG_FILES[source])];
 }
 
+/** Which records of the log files to return. */
+export interface LogWindow {
+  /** How many of the newest records to pass over. Default `0`. */
+  skip?: number;
+  /** How many records to return at most. */
+  take: number;
+  /** Consider only the records this accepts. Default: all of them. */
+  accept?: (record: Record<string, unknown>) => boolean;
+}
+
+/** A window of the log files. */
+export interface LogWindowResult {
+  /** The records, newest first. */
+  items: Record<string, unknown>[];
+  /** How many records the files hold, counting only the accepted ones. */
+  total: number;
+}
+
 /**
- * Read and parse the structured log records a source selector covers.
+ * Read a window of the records a source selector covers, newest first.
  *
- * Shared by the JSON logs endpoint and the admin panel's logs page so the two
- * never disagree about what "the error log" contains. A corrupt line is skipped
- * rather than failing the read: one bad write should not hide the rest.
+ * Shared by the JSON logs endpoint and the admin panel's logs page so the two never
+ * disagree about what "the error log" contains. A corrupt line is skipped rather than
+ * failing the read: one bad write should not hide the rest.
+ *
+ * The files are read line by line, and only the records that may still be in the window
+ * are kept: memory follows `skip + take`, not the size of a log nobody rotated.
+ *
+ * @param dir - The log directory.
+ * @param source - Which file(s) to read.
+ * @param window - Which records to return.
+ * @returns The records, and how many there are.
+ */
+export async function readNewestLogEntries(
+  dir: string,
+  source: LogSource,
+  window: LogWindow,
+): Promise<LogWindowResult> {
+  const { skip = 0, take, accept = () => true } = window;
+  const tails: LogTail[] = [];
+  for (const file of filesFor(dir, source)) {
+    tails.push(await readTail(file, skip + take, accept));
+  }
+  return {
+    items: timeline(tails)
+      .reverse()
+      .slice(skip, skip + take),
+    total: tails.reduce((sum, tail) => sum + tail.total, 0),
+  };
+}
+
+/**
+ * Read every structured log record a source selector covers.
+ *
+ * The whole files end up in memory. {@link readNewestLogEntries} reads a page of them.
  *
  * @param dir - The log directory.
  * @param source - Which file(s) to read.
@@ -54,7 +103,10 @@ export async function readLogEntries(
   dir: string,
   source: LogSource,
 ): Promise<Record<string, unknown>[]> {
-  return await readEntries(filesFor(dir, source));
+  const { items } = await readNewestLogEntries(dir, source, {
+    take: Number.POSITIVE_INFINITY,
+  });
+  return items.reverse();
 }
 
 /**
@@ -69,35 +121,68 @@ function timeOf(record: Record<string, unknown>): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
+/** The newest records of one file. */
+interface LogTail {
+  /** The records with the moment each counts for, oldest first. */
+  entries: { time: number; record: Record<string, unknown> }[];
+  /** How many records of the file were accepted, kept or not. */
+  total: number;
+}
+
 /**
- * Read every file and merge the records into one timeline.
+ * Read the end of one file.
  *
- * Each level has its own file, so reading them one after the other groups the
- * records by severity: an error from last year would sit above the info record
- * of a minute ago. A record without a timestamp takes the time of the one before
- * it in its file, which keeps it next to its neighbours.
+ * A record without a timestamp takes the time of the one before it, which keeps it next
+ * to its neighbours. The oldest records are dropped in batches, since dropping one per
+ * line would move the whole list each time.
  *
- * @param files - The files to read; a missing one contributes nothing.
- * @returns The records, oldest first.
+ * @param file - The file; a missing one contributes nothing.
+ * @param keep - How many of its newest records to return.
+ * @param accept - Which records count.
+ * @returns The records, and how many there are.
  */
-async function readEntries(files: string[]): Promise<Record<string, unknown>[]> {
-  const entries: { time: number; record: Record<string, unknown> }[] = [];
-  for (const file of files) {
-    let content: string;
-    try {
-      content = await readFile(file, "utf8");
-    } catch {
-      continue;
-    }
+async function readTail(
+  file: string,
+  keep: number,
+  accept: (record: Record<string, unknown>) => boolean,
+): Promise<LogTail> {
+  const tail: LogTail = { entries: [], total: 0 };
+  let handle: FileHandle;
+  try {
+    handle = await open(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return tail;
+    throw error;
+  }
+  try {
     let time = Number.NEGATIVE_INFINITY;
-    for (const line of content.split("\n")) {
+    for await (const line of handle.readLines({ autoClose: false })) {
       const record = parseRecord(line);
       if (record === null) continue;
       time = timeOf(record) ?? time;
-      entries.push({ time, record });
+      if (!accept(record)) continue;
+      tail.total += 1;
+      tail.entries.push({ time, record });
+      if (tail.entries.length >= keep * 2) tail.entries.splice(0, keep);
     }
+  } finally {
+    await handle.close();
   }
-  return entries
+  return tail;
+}
+
+/**
+ * Merge the records of several files into one timeline.
+ *
+ * Each level has its own file, so putting them one after the other groups the records
+ * by severity: an error from last year would sit above the info record of a minute ago.
+ *
+ * @param tails - What was read of each file.
+ * @returns The records, oldest first.
+ */
+function timeline(tails: LogTail[]): Record<string, unknown>[] {
+  return tails
+    .flatMap((tail) => tail.entries)
     .sort((left, right) => (left.time === right.time ? 0 : left.time - right.time))
     .map((entry) => entry.record);
 }
@@ -159,13 +244,11 @@ export function makeLogsRouter(options: LogsRouterOptions): Router {
     const page = wholeNumber(req.query.page, 1);
     const pageSize = Math.min(500, wholeNumber(req.query.pageSize, 50));
 
-    readEntries(filesFor(options.dir, source))
-      .then((entries) => {
-        entries.reverse();
-        const total = entries.length;
-        const start = (page - 1) * pageSize;
+    const window: LogWindow = { skip: (page - 1) * pageSize, take: pageSize };
+    readNewestLogEntries(options.dir, source, window)
+      .then(({ items, total }) => {
         res.json({
-          items: entries.slice(start, start + pageSize),
+          items,
           total,
           page,
           pageSize,

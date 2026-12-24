@@ -853,6 +853,11 @@ recusado, para `allowTables` falhar fechado, e com denylist é recusado o
 statement que o parser não lê, porque as tabelas dele são desconhecidas;
 `maxRows` (default 200) limita o que volta para o navegador.
 
+!!! warning "`maxRows` não limita o que o banco devolve"
+    O SQL do operador roda como foi escrito, então `SELECT * FROM eventos` traz a tabela
+    inteira para a memória do serviço antes do corte. Em tabela grande, escreva `LIMIT`, e
+    dê ao usuário do banco um `statement_timeout`.
+
 **Toda tentativa** — permitida ou recusada — vai para `onAudit`, com o SQL, o
 operador, o veredito, o motivo, a duração e a contagem de linhas. Hook que
 levanta é logado e engolido: trilha de auditoria que derruba o que audita acaba

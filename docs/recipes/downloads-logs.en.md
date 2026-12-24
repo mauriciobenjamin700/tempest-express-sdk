@@ -155,6 +155,10 @@ pair with `logEntrySchema` to type each item.
 `timestamp` field. A record without a `timestamp` stays next to the one before it
 in its file.
 
+The files are read line by line, and only the page asked for stays in memory: a log of
+several gigabytes takes time but does not bring the service down. For the same read in
+your code, use `readNewestLogEntries(dir, source, { skip, take, accept })`.
+
 ---
 
 ## Recap
