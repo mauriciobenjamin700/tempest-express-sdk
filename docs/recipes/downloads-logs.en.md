@@ -42,8 +42,18 @@ basename.
 
 !!! danger "Always resolve client paths with `resolveDownloadPath`"
     Concatenating `req.params` into a path opens the door to `../../etc/passwd`.
-    `resolveDownloadPath(root, rel)` normalizes and throws if the result escapes
-    the root.
+    `resolveDownloadPath(root, rel, subdir?)` refuses everything that leaves the
+    root: `..`, an absolute path, a null byte and a symlink that points out of
+    it. `subdir` goes through the same check.
+
+!!! info "What the client gets when there is no file"
+    A path that leaves the root, a missing file and a directory all answer the
+    same `404` (`NotFoundException`), without saying which it was. That is why
+    the recipe's `next(err)` matters: it turns the refusal into a response.
+
+    A client that cancels halfway is not an error: the file is closed and the
+    promise resolves. A disk failure during the transfer drops the connection and
+    rejects the promise, because a `200` already sent cannot be taken back.
 
 ---
 

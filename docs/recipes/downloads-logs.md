@@ -41,8 +41,18 @@ força o download (`attachment`). O nome cai para o basename do arquivo.
 
 !!! danger "Sempre resolva caminhos vindos do cliente com `resolveDownloadPath`"
     Concatenar `req.params` num caminho abre porta para `../../etc/passwd`.
-    `resolveDownloadPath(root, rel)` normaliza e lança se o resultado escapar da
-    raiz.
+    `resolveDownloadPath(root, rel, subdir?)` recusa tudo o que sai da raiz: `..`,
+    caminho absoluto, byte nulo e link simbólico que aponta para fora. O
+    `subdir` passa pela mesma verificação.
+
+!!! info "O que o cliente recebe quando não há arquivo"
+    Caminho que sai da raiz, arquivo que não existe e diretório respondem o mesmo
+    `404` (`NotFoundException`), sem dizer qual foi o caso. Por isso o
+    `next(err)` da receita importa: é ele que transforma a recusa em resposta.
+
+    Cliente que cancela o download no meio não é erro: o arquivo é fechado e a
+    promise resolve. Falha de disco no meio da transferência derruba a conexão e
+    rejeita a promise, porque um `200` já enviado não volta atrás.
 
 ---
 

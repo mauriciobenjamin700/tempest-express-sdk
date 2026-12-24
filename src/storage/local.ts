@@ -7,7 +7,9 @@
  */
 
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { ValidationException } from "@/exceptions/http";
+import { confinePath, encodeKeyForUrl } from "@/storage/keys";
 
 /** The result of persisting an object. */
 export interface UploadResult {
@@ -47,7 +49,13 @@ export interface LocalUploadStorageOptions {
   baseUrl?: string;
 }
 
-/** Filesystem-backed {@link UploadStorage} for local/dev or single-host setups. */
+/**
+ * Filesystem-backed {@link UploadStorage} for local/dev or single-host setups.
+ *
+ * Every operation refuses a key that leaves the root — through `..`, an
+ * absolute path, a null byte or a symlink — with a `ValidationException`, so a
+ * key built from client input cannot reach another file on the host.
+ */
 export class LocalUploadStorage implements UploadStorage {
   private readonly root: string;
   private readonly baseUrl: string;
@@ -60,12 +68,27 @@ export class LocalUploadStorage implements UploadStorage {
     this.baseUrl = options.baseUrl ?? "";
   }
 
+  /**
+   * Resolve a key to its file under the root.
+   *
+   * @param key - The storage key.
+   * @returns The absolute path.
+   * @throws {ValidationException} When the key leaves the root.
+   */
+  private pathFor(key: string): string {
+    const path = confinePath(this.root, key);
+    if (path === null) {
+      throw new ValidationException({ message: "Storage key leaves the storage root" });
+    }
+    return path;
+  }
+
   async save(
     key: string,
     data: Uint8Array,
     options: SaveOptions = {},
   ): Promise<UploadResult> {
-    const target = join(this.root, key);
+    const target = this.pathFor(key);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, data);
     return {
@@ -77,16 +100,16 @@ export class LocalUploadStorage implements UploadStorage {
   }
 
   async read(key: string): Promise<Buffer> {
-    return readFile(join(this.root, key));
+    return readFile(this.pathFor(key));
   }
 
   async delete(key: string): Promise<void> {
-    await rm(join(this.root, key), { force: true });
+    await rm(this.pathFor(key), { force: true });
   }
 
   url(key: string): string {
     const base = this.baseUrl.replace(/\/$/, "");
-    return base ? `${base}/${key}` : `/${key}`;
+    return `${base}/${encodeKeyForUrl(key)}`;
   }
 }
 
