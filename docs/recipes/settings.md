@@ -33,6 +33,11 @@ settings.CORS_ORIGINS; // string[] (CSV → lista)
 Um valor ausente cai no default; um valor malformado (porta não-numérica, enum
 inválido) lança `ZodError` no boot — falha cedo, não em produção. ✅
 
+!!! tip "Usando um arquivo `.env`"
+    O `loadSettings` lê o ambiente, não arquivos. Carregue o arquivo uma linha antes, como
+    faz o projeto gerado pelo CLI:
+    `if (existsSync(".env")) process.loadEnvFile(".env");`
+
 ### Variável vazia é variável ausente
 
 `PORT=` no `.env`, ou uma variável não definida que o Docker Compose repassa, chega como

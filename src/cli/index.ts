@@ -13,7 +13,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, parseEnv } from "node:util";
 import { dockerComposeFile, projectFiles, resourceFiles } from "@/cli/template";
 import { baseAppSettingsSchema, loadSettings } from "@/settings/base";
 import { PasswordUtils } from "@/utils/password";
@@ -22,10 +22,13 @@ import { VERSION } from "@/version";
 const USAGE = `tempest-express — Express SDK CLI
 
 Usage:
-  tempest-express new <name> [--dir <path>]        Scaffold a new service
-  tempest-express generate <Name> [--dir <path>]   Scaffold a CRUD resource
+  tempest-express new <name> [--dir <path>] [--force]
+                                                   Scaffold a new service
+  tempest-express generate <Name> [--dir <path>] [--force]
+                                                   Scaffold a CRUD resource
   tempest-express secret [--bytes <n>]             Print a random secret
-  tempest-express docker-compose [--dir <path>]    Write a docker-compose.yml
+  tempest-express docker-compose [--dir <path>] [--force]
+                                                   Write a docker-compose.yml
   tempest-express db                               Migration guidance
   tempest-express lint [--dir <path>]              Run Biome check in a project
   tempest-express config [--dir <path>]            Print the resolved base settings
@@ -33,6 +36,8 @@ Usage:
                                                    Print a ready-to-insert user record
   tempest-express --version                        Print the version
   tempest-express --help                           Show this help
+
+Commands that write files stop when one of them already exists; --force overwrites.
 `;
 
 const DB_HELP = `Migrations are handled by tempest-db-js (programmatic API):
@@ -42,30 +47,32 @@ const DB_HELP = `Migrations are handled by tempest-db-js (programmatic API):
 See https://www.npmjs.com/package/tempest-db-js for the migration workflow.
 `;
 
-/** Parse a `.env` file's `KEY=VALUE` lines into a record (ignores comments). */
-function parseDotEnv(path: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!existsSync(path)) return out;
-  for (const raw of readFileSync(path, "utf8").split("\n")) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq === -1) continue;
-    const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    out[key] = value;
-  }
-  return out;
+/** Read a `.env` file the way `process.loadEnvFile` does, or `{}` when there is none. */
+function readEnvFile(path: string): NodeJS.Dict<string> {
+  return existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {};
 }
 
-/** Write a project file map under `root`, creating directories as needed. */
-async function writeFiles(root: string, files: Record<string, string>): Promise<void> {
+/**
+ * Write a project file map under `root`, creating directories as needed.
+ *
+ * @param root - The directory the paths are relative to.
+ * @param files - Relative path to contents.
+ * @param force - Whether to overwrite the files that exist.
+ * @throws {Error} When a file exists and `force` is off. Nothing is written then: half a
+ *   scaffold mixed with the work of the user is worse than none.
+ */
+async function writeFiles(
+  root: string,
+  files: Record<string, string>,
+  force: boolean,
+): Promise<void> {
+  const existing = Object.keys(files).filter((path) => existsSync(join(root, path)));
+  if (existing.length > 0 && !force) {
+    const list = existing.map((path) => `  ${path}`).join("\n");
+    throw new Error(
+      `These files already exist in ${root}:\n${list}\nNothing was written. Use --force to overwrite them.`,
+    );
+  }
   for (const [relative, contents] of Object.entries(files)) {
     const target = join(root, relative);
     await mkdir(dirname(target), { recursive: true });
@@ -74,24 +81,24 @@ async function writeFiles(root: string, files: Record<string, string>): Promise<
 }
 
 /** Scaffold a new project named `name` into `dir/name`. */
-async function runNew(name: string, dir: string): Promise<void> {
+async function runNew(name: string, dir: string, force: boolean): Promise<void> {
   if (!/^[a-z0-9][a-z0-9-_]*$/i.test(name)) {
     throw new Error(`Invalid project name: ${JSON.stringify(name)}`);
   }
   const root = resolve(dir, name);
-  await writeFiles(root, projectFiles(name));
+  await writeFiles(root, projectFiles(name), force);
   process.stdout.write(
     `Created ${name} at ${root}\n\nNext steps:\n  cd ${name}\n  npm install\n  cp .env.example .env\n  npm run dev\n`,
   );
 }
 
 /** Scaffold a CRUD resource into `dir` (PascalCase name required). */
-async function runGenerate(name: string, dir: string): Promise<void> {
+async function runGenerate(name: string, dir: string, force: boolean): Promise<void> {
   if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) {
     throw new Error(`Resource name must be PascalCase, got ${JSON.stringify(name)}`);
   }
   const files = resourceFiles(name);
-  await writeFiles(resolve(dir), files);
+  await writeFiles(resolve(dir), files, force);
   const written = Object.keys(files)
     .map((path) => `  ${path}`)
     .join("\n");
@@ -116,6 +123,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       email: { type: "string" },
       password: { type: "string" },
       admin: { type: "boolean", default: false },
+      force: { type: "boolean", default: false },
     },
   });
 
@@ -132,6 +140,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
 
   const dir = values.dir ?? ".";
+  const force = values.force ?? false;
 
   if (command === "new") {
     const name = rest[0];
@@ -139,7 +148,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       process.stderr.write(`error: \`new\` requires a project name\n\n${USAGE}`);
       return 1;
     }
-    await runNew(name, dir);
+    await runNew(name, dir, force);
     return 0;
   }
 
@@ -149,7 +158,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       process.stderr.write(`error: \`generate\` requires a resource name\n\n${USAGE}`);
       return 1;
     }
-    await runGenerate(name, dir);
+    await runGenerate(name, dir, force);
     return 0;
   }
 
@@ -164,7 +173,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
 
   if (command === "docker-compose") {
-    await writeFiles(resolve(dir), { "docker-compose.yml": dockerComposeFile("app") });
+    const files = { "docker-compose.yml": dockerComposeFile("app") };
+    await writeFiles(resolve(dir), files, force);
     process.stdout.write(`Wrote ${resolve(dir, "docker-compose.yml")}\n`);
     return 0;
   }
@@ -184,7 +194,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
 
   if (command === "config") {
-    const env = { ...process.env, ...parseDotEnv(join(resolve(dir), ".env")) };
+    const env = { ...readEnvFile(join(resolve(dir), ".env")), ...process.env };
     const settings = loadSettings(baseAppSettingsSchema, env);
     process.stdout.write(`${JSON.stringify(settings, null, 2)}\n`);
     return 0;
