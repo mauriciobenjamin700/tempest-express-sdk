@@ -46,7 +46,8 @@ text. `loadSettings` treats it as absent, whatever the type:
 
 | Field | `FIELD=` becomes |
 | --- | --- |
-| With a default (`PORT`, `HOST`, `CORS_ORIGINS`…) | The default. |
+| With a default (`PORT`, `HOST`, `LOG_DIR`…) | The default. |
+| `JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `DATABASE_URL` | An error at boot, in any environment. |
 | `.optional()` | `undefined`. |
 | Required, of another type (`z.coerce.number()`) | `ZodError` at boot. |
 | Required text (`z.string()`) | `""` — use `z.string().min(1)` to refuse it. |
@@ -91,7 +92,7 @@ The available fragments:
 | --- | --- | --- |
 | `serverSettingsShape` | `HOST`, `PORT`, `DEBUG` | Server bind. |
 | `databaseSettingsShape` | `DATABASE_URL` | Database connection. |
-| `corsSettingsShape` | `CORS_ORIGINS` (CSV) | CORS. |
+| `corsSettingsShape` | `CORS_ORIGINS` (CSV, empty by default) | CORS. |
 | `logSettingsShape` | `LOG_LEVEL`, `LOG_JSON`, `LOG_DIR` | Structured logging. |
 | `jwtSettingsShape` | `JWT_*` | JWT signing/verification. |
 | `tokenSettingsShape` | `TOKEN_SECRET` | Shared-secret guards (`X-Token`). |
@@ -167,8 +168,12 @@ Same mechanism as `CORS_ORIGINS` and the `UPLOAD_ALLOWED_*` fields.
 
 !!! tip "An empty list when there is a default"
     `TAGS=` is absent, so it takes the default. To say "none", write the comma alone:
-    `TAGS=,` becomes `[]`. That is how you close CORS from the environment:
-    `CORS_ORIGINS=,`.
+    `TAGS=,` becomes `[]`.
+
+!!! info "CORS starts closed"
+    Without `CORS_ORIGINS`, or with it empty, no page of another origin reads the
+    responses. Name the origins (`CORS_ORIGINS=https://app.example.com`), or use `*` for an
+    API that is public anyway.
 
 ---
 

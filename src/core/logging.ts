@@ -73,15 +73,14 @@ function toLoggable(
     budget.left -= 1;
     return toLoggable(child, path, budget);
   };
+  const copyFields = (source: object): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(source).map(([key, child]) => [key, copy(child)]));
   try {
+    if (value instanceof Error) return copyFields(describeError(value));
     if ("toJSON" in value && typeof value.toJSON === "function") {
       return copy(value.toJSON());
     }
-    if (Array.isArray(value)) return value.map(copy);
-    const source = value instanceof Error ? describeError(value) : value;
-    return Object.fromEntries(
-      Object.entries(source).map(([key, child]) => [key, copy(child)]),
-    );
+    return Array.isArray(value) ? value.map(copy) : copyFields(value);
   } catch (error) {
     return `[Unserializable: ${String(error)}]`;
   }
@@ -93,8 +92,9 @@ function toLoggable(
  * A log call sits on error paths, where throwing replaces the failure being reported
  * with one about logging. So a `bigint` becomes a string, a cycle and a getter that
  * throws become a marker, and an `Error` keeps its name, message, stack, `cause` and
- * the errors an `AggregateError` groups. Its other fields are left out: a database
- * error carries the parameters of the statement that failed.
+ * the errors an `AggregateError` groups. Its other fields are left out, those its `toJSON`
+ * would give included: a database error carries the parameters of the statement that
+ * failed, and an HTTP client's the `Authorization` header it sent.
  *
  * @param record - The record to write.
  * @returns The JSON, without a trailing line break.

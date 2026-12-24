@@ -21,12 +21,29 @@ export interface CachedOptions<A extends unknown[]> {
   ttlSeconds?: number;
 }
 
-/** Look an entry up, in the managers that only have `get` too. */
+/** The object of a prototype chain that defines a method, or `null`. */
+function definerOf(manager: CacheManager, method: "get" | "lookup"): object | null {
+  let current: object | null = manager;
+  while (current !== null && !Object.hasOwn(current, method)) {
+    current = Object.getPrototypeOf(current);
+  }
+  return current;
+}
+
+/**
+ * Look an entry up, in the managers that only have `get` too.
+ *
+ * A subclass that overrides `get` alone, to prefix the keys or to decrypt, still
+ * inherits `lookup`, which would read past the override. So `lookup` is used only when it
+ * comes from the same class as `get`.
+ */
 async function lookup<T>(
   manager: CacheManager,
   key: string,
 ): Promise<CacheHit<T> | null> {
-  if (manager.lookup) return manager.lookup<T>(key);
+  if (manager.lookup && definerOf(manager, "lookup") === definerOf(manager, "get")) {
+    return manager.lookup<T>(key);
+  }
   const value = await manager.get<T>(key);
   return value === null ? null : { value };
 }

@@ -125,7 +125,7 @@ app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024, excludePaths: ["/upload
     pela metade.
 
     No `createApp`, os parsers de JSON e de formulário já rodam antes do `configure`, com
-    o teto de `jsonLimit`. Ali este middleware cobre o que eles não leem, como um upload.
+    o teto de `jsonLimit` e de 100 KB. Ali este middleware cobre o que eles não leem, como um upload.
 
 ### Nada roda por um corpo recusado
 
@@ -228,7 +228,8 @@ Um corpo acima de `maxBodyBytes` (5 MiB) é enviado, mas não guardado.
 
 Em produção multi-réplica, use `RedisIdempotencyStore(client)`. Um store seu precisa
 implementar `reserve` e `release` para barrar repetições simultâneas entre processos; sem
-eles, a reserva vale só dentro de cada um.
+eles, a reserva vale só dentro de cada um. Devolva os `headers` inteiros: o middleware
+guarda ali o que precisa para reconhecer a request.
 
 ---
 

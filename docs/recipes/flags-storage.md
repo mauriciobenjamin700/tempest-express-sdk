@@ -59,8 +59,8 @@ res.send(await storage.read("docs/relatorio.pdf"));
 
 !!! warning "A chave não sai da raiz"
     `save`, `read` e `delete` recusam, com `ValidationException` (`422`), a chave
-    que sai de `root`: `..`, caminho absoluto, byte nulo ou link simbólico que
-    aponta para fora. Se você liga uma pasta da raiz a outro disco com um link,
+    que sai de `root`: `..`, byte nulo ou link simbólico que aponta para fora. Uma
+    chave que começa com `/` começa na raiz. Se você liga uma pasta da raiz a outro disco com um link,
     monte o disco ali em vez de usar o link.
 
 !!! info "`url()` já vem codificada"

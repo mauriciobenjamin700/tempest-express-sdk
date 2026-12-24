@@ -6,7 +6,7 @@
  * a hex color. Compose them into schemas with `z.object({ price: priceField })`.
  */
 
-import { z } from "@/schemas/base";
+import { type Preprocessed, z } from "@/schemas/base";
 
 // --- Integers ---------------------------------------------------------------
 
@@ -65,8 +65,11 @@ export const priceField = z.string().regex(/^\d+(?:\.\d{1,2})?$/, {
 
 // --- Booleans ---------------------------------------------------------------
 
-/** A boolean, or one of the texts that stand for one. */
-const booleanToken = z.union([z.boolean(), z.stringbool()], {
+/**
+ * A boolean, or one of the texts that stand for one. The type names no more than that,
+ * for the reason given in {@link Preprocessed}: `z.stringbool` has changed class since.
+ */
+const booleanToken: z.ZodType<boolean> = z.union([z.boolean(), z.stringbool()], {
   error: 'Must be a boolean value such as "true", "false", "1", "0", "yes" or "no".',
 });
 
@@ -98,7 +101,9 @@ const blankAsAbsent = (value: unknown): unknown =>
  * @param defaultValue - The value used when the field is absent or empty.
  * @returns A zod schema producing a `boolean`.
  */
-export function looseBoolean(defaultValue: boolean) {
+export function looseBoolean(
+  defaultValue: boolean,
+): Preprocessed<z.ZodDefault<z.ZodType<boolean>>> {
   return z
     .preprocess(blankAsAbsent, booleanToken.default(defaultValue))
     .openapi({ type: "boolean", default: defaultValue });
@@ -110,7 +115,7 @@ export function looseBoolean(defaultValue: boolean) {
  *
  * @returns A zod schema producing a `boolean`, or `undefined` when absent or empty.
  */
-export function optionalLooseBoolean() {
+export function optionalLooseBoolean(): Preprocessed<z.ZodOptional<typeof booleanToken>> {
   return z
     .preprocess(blankAsAbsent, booleanToken.optional())
     .openapi({ type: "boolean" });

@@ -1,5 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -136,6 +135,15 @@ describe("reading several log files as one", () => {
       "morning",
       "last year",
     ]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("leaves a file it cannot read out of `all`, and fails when it is the one asked for", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "logs-"));
+    lines(dir, "info.log", [{ message: "readable" }]);
+    mkdirSync(join(dir, "error.log"));
+    expect(await readLogEntries(dir, "all")).toEqual([{ message: "readable" }]);
+    await expect(readLogEntries(dir, "error")).rejects.toMatchObject({ code: "EISDIR" });
     rmSync(dir, { recursive: true, force: true });
   });
 

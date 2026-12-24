@@ -43,8 +43,8 @@ basename.
 !!! danger "Always resolve client paths with `resolveDownloadPath`"
     Concatenating `req.params` into a path opens the door to `../../etc/passwd`.
     `resolveDownloadPath(root, rel, subdir?)` refuses everything that leaves the
-    root: `..`, an absolute path, a null byte and a symlink that points out of
-    it. `subdir` goes through the same check.
+    root: `..`, a null byte and a symlink that points out of it. A path that starts
+    with `/` starts at the root. `subdir` goes through the same check.
 
 !!! info "What the client gets for each `Range`"
     | The header | The answer |
@@ -153,7 +153,7 @@ pair with `logEntrySchema` to type each item.
 
 `source=all` merges the files into one timeline, by the date in each record's
 `timestamp` field. A record without a `timestamp` stays next to the one before it
-in its file.
+in its file. A file that cannot be read is left out, with a warning in the log.
 
 The files are read line by line, and only the page asked for stays in memory: a log of
 several gigabytes takes time but does not bring the service down. For the same read in

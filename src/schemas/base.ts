@@ -55,6 +55,17 @@ export function toDict(
 }
 
 /**
+ * What `z.preprocess` returns, by the name every zod 4 has for it.
+ *
+ * The type declarations of the package would otherwise name `ZodPreprocess`, which zod
+ * has since 4.4. An older one, still accepted as a peer, turns it into `any` silently.
+ */
+export type Preprocessed<S extends z.ZodType> = z.ZodPipe<
+  z.core.$ZodTransform<unknown, unknown>,
+  S
+>;
+
+/**
  * A date, or the text a JSON body and a query string carry it as.
  *
  * `z.coerce.date()` hands the value to `new Date`, which reads `null` and `false` as 1970
@@ -63,7 +74,7 @@ export function toDict(
  *
  * @returns A zod schema producing a `Date`.
  */
-export function dateField() {
+export function dateField(): Preprocessed<z.ZodDate> {
   return z
     .preprocess(
       (value) =>

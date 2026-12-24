@@ -1,6 +1,7 @@
 import {
   ActivationService,
   AttemptThrottle,
+  type AuthResponse,
   type AuthRouterOptions,
   DEFAULT_PASSWORD_MIN_LENGTH,
   JWTUtils,
@@ -565,6 +566,22 @@ describe("password reset confirm", () => {
     const { id } = await signup();
     const legacy = await jwt.encode({ sub: id, type: "refresh" });
     expect((await post("/auth/refresh", { refreshToken: legacy })).status).toBe(200);
+  });
+
+  it("does not let one of those outlive its own expiry by refreshing it", async () => {
+    await mount();
+    const { id } = await signup();
+    let refreshToken = await jwt.encode(
+      { sub: id, type: "refresh" },
+      { ttlSeconds: 600 },
+    );
+    const { exp } = await jwt.decode(refreshToken);
+    for (let turn = 0; turn < 2; turn += 1) {
+      const reply = await post("/auth/refresh", { refreshToken });
+      expect(reply.status).toBe(200);
+      refreshToken = (reply.body as AuthResponse).tokens.refreshToken;
+      expect((await jwt.decode(refreshToken)).exp).toBeLessThanOrEqual(exp as number);
+    }
   });
 });
 

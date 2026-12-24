@@ -250,7 +250,6 @@ describe("resolveDownloadPath", () => {
     const escapes: [string, string?][] = [
       ["../secret.txt"],
       ["2026/../../secret.txt"],
-      [secret],
       ["a\0b"],
       ["out.txt"],
       ["outdir/secret.txt"],
@@ -265,6 +264,12 @@ describe("resolveDownloadPath", () => {
         AppException,
       );
     }
+  });
+
+  it("reads an absolute path as one from the root", () => {
+    expect(resolveDownloadPath(root, "/2026/a.pdf")).toBe(join(root, "2026/a.pdf"));
+    expect(resolveDownloadPath(root, secret)).toBe(join(root, secret));
+    expect(() => resolveDownloadPath(root, "/../secret.txt")).toThrow(AppException);
   });
 
   it("accepts names that only look like traversal, and links that stay inside", () => {
@@ -286,7 +291,6 @@ describe("LocalUploadStorage", () => {
     const storage = new LocalUploadStorage({ root });
     for (const key of [
       "../secret.txt",
-      secret,
       "a\0b",
       "out.txt",
       "outdir/secret.txt",
@@ -300,6 +304,16 @@ describe("LocalUploadStorage", () => {
     }
     expect(readFileSync(secret, "utf8")).toBe("TOP-SECRET");
     expect(readdirSync(scratch)).not.toContain("not-there-yet.txt");
+  });
+
+  it("finds a file saved under a key that starts with a slash", async () => {
+    const storage = new LocalUploadStorage({ root: join(scratch, "slash") });
+    await storage.save("/avatars/x.png", Buffer.from("hi"));
+    expect((await storage.read("/avatars/x.png")).toString()).toBe("hi");
+    expect((await storage.read("avatars/x.png")).toString()).toBe("hi");
+    await expect(storage.read(secret)).rejects.toThrow();
+    await storage.delete("/avatars/x.png");
+    await expect(storage.read("avatars/x.png")).rejects.toThrow();
   });
 
   it("still creates the root and nested folders on the first save", async () => {

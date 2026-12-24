@@ -59,8 +59,8 @@ res.send(await storage.read("docs/report.pdf"));
 
 !!! warning "A key never leaves the root"
     `save`, `read` and `delete` refuse, with a `ValidationException` (`422`), a
-    key that leaves `root`: `..`, an absolute path, a null byte or a symlink that
-    points out of it. If a folder in the root is a link to another disk, mount
+    key that leaves `root`: `..`, a null byte or a symlink that points out of it. A
+    key that starts with `/` starts at the root. If a folder in the root is a link to another disk, mount
     the disk there instead of linking to it.
 
 !!! info "`url()` comes encoded"

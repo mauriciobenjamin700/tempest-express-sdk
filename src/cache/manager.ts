@@ -14,7 +14,8 @@ export interface CacheManager {
   /**
    * Read a value by key, telling a stored `null` from a missing entry, which `get`
    * cannot. Optional, so a manager written before it still fits: without it, `cached`
-   * takes a stored `null` for a miss.
+   * takes a stored `null` for a miss. A subclass that overrides `get` has to override it
+   * too for the same reason.
    */
   lookup?<T>(key: string): Promise<CacheHit<T> | null>;
   /**

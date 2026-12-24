@@ -71,6 +71,15 @@ describe("JSONLogger", () => {
     expect(lines[0]).not.toContain("s3cret");
   });
 
+  it("does not let the toJSON of an error bring them back", () => {
+    const request = Object.assign(new Error("status 500"), {
+      toJSON: () => ({ config: { headers: { Authorization: "Bearer s3cret" } } }),
+    });
+    const { error } = emitted((logger) => logger.error("failed", { error: request }));
+    expect(error).toMatchObject({ message: "status 500" });
+    expect(lines[0]).not.toContain("s3cret");
+  });
+
   it.each<[string, () => unknown, unknown]>([
     ["a bigint", () => 9007199254740993n, "9007199254740993"],
     ["a date", () => new Date(0), "1970-01-01T00:00:00.000Z"],

@@ -158,6 +158,25 @@ describe.each<[string, () => CacheManager]>([
   });
 });
 
+describe("cached with a manager that overrides get", () => {
+  /** Keeps every entry under a prefix, as a service with tenants would. */
+  class PrefixedCache extends MemoryCacheManager {
+    override get<T>(key: string): Promise<T | null> {
+      return super.get<T>(`a:${key}`);
+    }
+    override set<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
+      return super.set(`a:${key}`, value, ttlSeconds);
+    }
+  }
+
+  it("reads through the override", async () => {
+    const fn = vi.fn(async () => "value");
+    const read = cached(fn, { manager: new PrefixedCache(), key: () => "k" });
+    expect([await read(), await read()]).toEqual(["value", "value"]);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("cached with a manager that only has get", () => {
   it("still serves the values", async () => {
     const memory = new MemoryCacheManager();

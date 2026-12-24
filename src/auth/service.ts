@@ -122,10 +122,35 @@ function passwordStamp(user: AuthUser): string {
  * @param claims - The token's claims.
  * @param user - The token's owner, as stored now.
  * @returns `false` when the password changed since. Tokens from before the claim
- *   existed carry none and pass until they expire.
+ *   existed carry none and pass until they expire, and so do those refreshed from them:
+ *   see {@link refreshTerms}.
  */
 function matchesPassword(claims: JwtClaims, user: AuthUser): boolean {
   return claims.pwd === undefined || claims.pwd === passwordStamp(user);
+}
+
+/** The claims and lifetime of a refresh token about to be issued. */
+interface RefreshTerms {
+  claims: JwtClaims;
+  ttlSeconds: number;
+}
+
+/**
+ * The terms of the token that replaces another one.
+ *
+ * Nothing says whether the password changed after a token without the `pwd` claim was
+ * issued. Giving its replacement the claim, or a new lifetime, would turn a token stolen
+ * before a password change into one that never ends. So the replacement has neither, and
+ * the session asks for a login when the original token expires.
+ *
+ * @param claims - The claims of the token being replaced.
+ * @returns The terms, or `undefined` for those of a login.
+ */
+function refreshTerms(claims: JwtClaims): RefreshTerms | undefined {
+  if (claims.pwd !== undefined) return undefined;
+  const expiresAt = typeof claims.exp === "number" ? claims.exp : 0;
+  const left = expiresAt - Math.floor(Date.now() / 1000);
+  return { claims: {}, ttlSeconds: Math.max(1, left) };
 }
 
 export class UserAuthService {
@@ -153,14 +178,20 @@ export class UserAuthService {
   }
 
   /** Mint a signed access + refresh token pair for `user`. */
-  private async issueTokens(user: AuthUser): Promise<TokenPair> {
+  private async issueTokens(
+    user: AuthUser,
+    refresh: RefreshTerms = {
+      claims: { pwd: passwordStamp(user) },
+      ttlSeconds: this.refreshTtlSeconds,
+    },
+  ): Promise<TokenPair> {
     const accessToken = await this.jwt.encode(
       { sub: user.id, roles: user.roles, type: "access" },
       { ttlSeconds: this.accessTtlSeconds },
     );
     const refreshToken = await this.jwt.encode(
-      { sub: user.id, type: "refresh", pwd: passwordStamp(user) },
-      { ttlSeconds: this.refreshTtlSeconds },
+      { sub: user.id, type: "refresh", ...refresh.claims },
+      { ttlSeconds: refresh.ttlSeconds },
     );
     return {
       accessToken,
@@ -267,7 +298,9 @@ export class UserAuthService {
    * Exchange a valid refresh token for a new token pair.
    *
    * The token is stateless: it can be used again until it expires, and stops working
-   * when the password changes or the account is deactivated.
+   * when the password changes or the account is deactivated. One without the `pwd` claim,
+   * from a version before 0.35 or signed by the application, is replaced by tokens that
+   * keep its expiry.
    *
    * @param refreshToken - The refresh token from a prior login.
    * @returns The public user and a fresh token pair.
@@ -286,6 +319,7 @@ export class UserAuthService {
     if (!matchesPassword(claims, user)) {
       throw new UnauthorizedException({ message: "Invalid refresh token" });
     }
-    return { user: toPublic(user), tokens: await this.issueTokens(user) };
+    const tokens = await this.issueTokens(user, refreshTerms(claims));
+    return { user: toPublic(user), tokens };
   }
 }

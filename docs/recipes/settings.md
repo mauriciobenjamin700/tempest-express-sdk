@@ -45,7 +45,8 @@ texto vazio. O `loadSettings` trata isso como ausente, para qualquer tipo:
 
 | Campo | `CAMPO=` vira |
 | --- | --- |
-| Com default (`PORT`, `HOST`, `CORS_ORIGINS`…) | O default. |
+| Com default (`PORT`, `HOST`, `LOG_DIR`…) | O default. |
+| `JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `DATABASE_URL` | Erro ao subir, em qualquer ambiente. |
 | `.optional()` | `undefined`. |
 | Obrigatório de outro tipo (`z.coerce.number()`) | `ZodError` no boot. |
 | Obrigatório de texto (`z.string()`) | `""` — use `z.string().min(1)` para recusar. |
@@ -90,7 +91,7 @@ Os fragmentos disponíveis:
 | --- | --- | --- |
 | `serverSettingsShape` | `HOST`, `PORT`, `DEBUG` | Bind do servidor. |
 | `databaseSettingsShape` | `DATABASE_URL` | Conexão do banco. |
-| `corsSettingsShape` | `CORS_ORIGINS` (CSV) | CORS. |
+| `corsSettingsShape` | `CORS_ORIGINS` (CSV, vazio por default) | CORS. |
 | `logSettingsShape` | `LOG_LEVEL`, `LOG_JSON`, `LOG_DIR` | Logging estruturado. |
 | `jwtSettingsShape` | `JWT_*` | Assinatura/verificação de JWT. |
 | `tokenSettingsShape` | `TOKEN_SECRET` | Guardas de segredo compartilhado (`X-Token`). |
@@ -165,7 +166,12 @@ schema.parse({}).TAGS;                     // ["a", "b"]
 
 !!! tip "Lista vazia quando existe default"
     `TAGS=` é ausente, então cai no default. Para dizer "nenhum", escreva só a vírgula:
-    `TAGS=,` vira `[]`. É assim que se fecha o CORS pelo ambiente: `CORS_ORIGINS=,`.
+    `TAGS=,` vira `[]`.
+
+!!! info "O CORS começa fechado"
+    Sem `CORS_ORIGINS`, ou com ela vazia, nenhuma página de outra origem lê as respostas.
+    Diga as origens (`CORS_ORIGINS=https://app.example.com`), ou use `*` numa API que já é
+    pública.
 
 ---
 

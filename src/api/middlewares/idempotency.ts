@@ -46,19 +46,28 @@ const NOT_REPLAYED = new Set([
 /**
  * A serialized response stored under an idempotency key.
  *
- * A store has to give back every field. A response without its fingerprint could belong
- * to anyone, so it is not replayed.
+ * `headers` also carries what the middleware needs to replay it: the digest of the request
+ * that produced it, and the encoding of a body that is not text. They are taken out before
+ * the answer. A response without its digest could belong to anyone and is not replayed.
  */
 export interface CachedResponse {
   statusCode: number;
-  /** Headers the route set; one entry per value. */
+  /** Headers the route set, one entry per value, and those of the middleware. */
   headers: Array<[string, string]>;
+  /** The body, in base64 when it is not UTF-8 text. */
   body: string;
   contentType: string | null;
-  /** `"base64"` when the body is not UTF-8 text. */
-  bodyEncoding?: "base64";
-  /** Digest of the request that produced the response. */
-  fingerprint?: string;
+}
+
+/** Entry of {@link CachedResponse.headers} with the digest of the request. */
+const FINGERPRINT_ENTRY = "x-idempotency-fingerprint";
+
+/** Entry of {@link CachedResponse.headers} present when the body is in base64. */
+const ENCODING_ENTRY = "x-idempotency-body-encoding";
+
+/** What the middleware wrote in an entry of a stored response, if it is there. */
+function entryOf(cached: CachedResponse, entry: string): string | undefined {
+  return cached.headers.find(([name]) => name === entry)?.[1];
 }
 
 /** Backend every idempotency cache implements. */
@@ -348,13 +357,15 @@ class ResponseCapture {
     );
     return {
       statusCode: this.res.statusCode,
-      headers: added.flatMap(([name, values]) =>
-        values.map((value): [string, string] => [name, value]),
-      ),
+      headers: [
+        ...added.flatMap(([name, values]) =>
+          values.map((value): [string, string] => [name, value]),
+        ),
+        [FINGERPRINT_ENTRY, fingerprint],
+        ...(isText ? [] : [[ENCODING_ENTRY, "base64"] satisfies [string, string]]),
+      ],
       body: body.toString(isText ? "utf8" : "base64"),
       contentType: headers.get("content-type")?.[0] ?? null,
-      ...(isText ? {} : { bodyEncoding: "base64" as const }),
-      fingerprint,
     };
   }
 }
@@ -362,11 +373,15 @@ class ResponseCapture {
 /** Answer with a stored response. */
 function replay(res: Response, cached: CachedResponse): void {
   res.status(cached.statusCode);
-  for (const [name] of cached.headers) res.removeHeader(name);
-  for (const [name, value] of cached.headers) res.appendHeader(name, value);
+  const headers = cached.headers.filter(
+    ([name]) => name !== FINGERPRINT_ENTRY && name !== ENCODING_ENTRY,
+  );
+  for (const [name] of headers) res.removeHeader(name);
+  for (const [name, value] of headers) res.appendHeader(name, value);
   if (cached.contentType) res.setHeader("Content-Type", cached.contentType);
   res.setHeader("Idempotent-Replayed", "true");
-  res.end(Buffer.from(cached.body, cached.bodyEncoding ?? "utf8"));
+  const encoding = entryOf(cached, ENCODING_ENTRY) === "base64" ? "base64" : "utf8";
+  res.end(Buffer.from(cached.body, encoding));
 }
 
 /**
@@ -432,7 +447,7 @@ export function idempotencyMiddleware(options: IdempotencyOptions): RequestHandl
     }
     if (cached !== null) {
       settle(release());
-      if (cached.fingerprint === fingerprint) {
+      if (entryOf(cached, FINGERPRINT_ENTRY) === fingerprint) {
         replay(res, cached);
         return;
       }

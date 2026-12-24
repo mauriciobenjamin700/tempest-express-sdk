@@ -136,6 +136,26 @@ describe("a repeated request", () => {
     expect(handler.runs()).toBe(1);
   });
 
+  it("is replayed from a store that keeps the four fields it always had", async () => {
+    const rows = new Map<string, CachedResponse>();
+    const store: IdempotencyStore = {
+      get: async (key) => rows.get(key) ?? null,
+      set: async (key, { statusCode, headers, body, contentType }) => {
+        rows.set(key, { statusCode, headers, body, contentType });
+      },
+    };
+    const bytes = Buffer.from([0, 255, 254, 1]);
+    const client = await start((_req, res) => res.status(201).type("png").send(bytes), {
+      store,
+    });
+    const first = await post(client);
+    const again = await post(client);
+    expect([first.status, again.status]).toEqual([201, 201]);
+    expect(again.headers.get("idempotent-replayed")).toBe("true");
+    expect([...again.headers.keys()].join()).not.toMatch(/fingerprint|encoding/);
+    expect((await post(client, { body: { amount: 2 } })).status).toBe(422);
+  });
+
   it("is refused when the key comes back with another body or query", async () => {
     const handler = counter();
     const client = await start(handler);

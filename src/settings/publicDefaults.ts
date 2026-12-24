@@ -18,6 +18,34 @@ export const PUBLIC_DEFAULTS = {
 } as const;
 
 /**
+ * Variables whose default must not stand in for an empty value. An empty
+ * `DATABASE_URL` would start the service on a new, empty SQLite file.
+ */
+const NEVER_BLANK = [...Object.keys(PUBLIC_DEFAULTS), "DATABASE_URL"];
+
+/**
+ * Refuse a variable that was set to nothing and would silently take such a default.
+ *
+ * Unset, it is a developer who has configured nothing. Set and empty, it is usually a
+ * deployment that meant to forward a value and forwarded none.
+ *
+ * @param settings - The parsed settings.
+ * @param blanks - The variables that were set to an empty value.
+ * @throws {Error} Naming the variables.
+ */
+export function rejectBlankSecrets(settings: unknown, blanks: readonly string[]): void {
+  if (typeof settings !== "object" || settings === null) return;
+  const values = settings as Record<string, unknown>;
+  const variables = NEVER_BLANK.filter(
+    (name) => blanks.includes(name) && Boolean(values[name]),
+  );
+  if (variables.length === 0) return;
+  throw new Error(
+    `These variables are set to an empty value: ${variables.join(", ")}. Give them a value, or remove them to use the default.`,
+  );
+}
+
+/**
  * Refuse settings that still hold a published secret, or warn outside production.
  *
  * @param settings - The parsed settings.

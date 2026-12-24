@@ -10,7 +10,7 @@
 
 import { z } from "@/schemas/base";
 import { looseBoolean } from "@/schemas/fields";
-import { rejectPublicDefaults } from "@/settings/publicDefaults";
+import { rejectBlankSecrets, rejectPublicDefaults } from "@/settings/publicDefaults";
 
 /** Server bind/runtime settings. Defaults bind to localhost. */
 export const serverSettingsShape = {
@@ -24,11 +24,14 @@ export const databaseSettingsShape = {
   DATABASE_URL: z.string().default("sqlite://./app.db"),
 } as const;
 
-/** CORS settings. `CORS_ORIGINS` is a comma-separated list. */
+/**
+ * CORS settings. `CORS_ORIGINS` is a comma-separated list, empty by default: no page of
+ * another origin reads the responses until the service names one, or `*`.
+ */
 export const corsSettingsShape = {
   CORS_ORIGINS: z
     .string()
-    .default("*")
+    .default("")
     .transform((value) =>
       value
         .split(",")
@@ -96,8 +99,9 @@ function withoutBlanks(
  * Parse and freeze settings from an environment source.
  *
  * A variable set to an empty value counts as absent, whatever its type: the default
- * applies, or the parse fails when the field is required. The exception is a string
- * field that has neither a default nor `.optional()`, which receives the empty string.
+ * applies, or the parse fails when the field is required. A string field that has neither
+ * a default nor `.optional()` receives the empty string instead. `DATABASE_URL` and the
+ * secrets below do not fall back to a default when they are set and empty: that throws.
  *
  * With `NODE_ENV=production`, the secrets this SDK publishes a default for
  * (`JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) must have another value.
@@ -114,13 +118,16 @@ function withoutBlanks(
  * @param env - The environment source (defaults to `process.env`).
  * @returns The validated, frozen settings object.
  * @throws {z.ZodError} When required env vars are missing or malformed.
- * @throws {Error} When a secret still has its published default in production.
+ * @throws {Error} When a secret still has its published default in production, or is set
+ *   to an empty value anywhere.
  */
 export function loadSettings<S extends z.ZodType>(
   schema: S,
   env: NodeJS.ProcessEnv = process.env,
 ): Readonly<z.infer<S>> {
   const settings = schema.parse(withoutBlanks(schema, env));
+  const blanks = Object.keys(env).filter((name) => env[name]?.trim() === "");
+  rejectBlankSecrets(settings, blanks);
   rejectPublicDefaults(settings, env.NODE_ENV === "production");
   return Object.freeze(settings);
 }

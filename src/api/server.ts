@@ -17,6 +17,7 @@ import {
   mountRedoc,
   mountSwaggerUi,
 } from "@/api/docs";
+import { FORM_FIELD_LIMIT } from "@/api/forms";
 import {
   REQUEST_ID_HEADER,
   type RegisterExceptionHandlersOptions,
@@ -158,7 +159,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
   }
 
   app.use(express.json({ limit: options.jsonLimit ?? "100kb", verify: captureRawBody }));
-  app.use(express.urlencoded({ extended: true, verify: captureRawBody }));
+  app.use(
+    express.urlencoded({
+      extended: true,
+      parameterLimit: FORM_FIELD_LIMIT,
+      verify: captureRawBody,
+    }),
+  );
 
   if (options.health !== false) {
     app.use(makeHealthRouter(options.health ?? {}));

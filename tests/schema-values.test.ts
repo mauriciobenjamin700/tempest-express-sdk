@@ -143,7 +143,7 @@ describe("ordering by a column that does not exist", () => {
     for (const close of closing.splice(0)) close();
   });
 
-  it.each(["nope", "constructor", "name; DROP TABLE city"])(
+  it.each(["nope", "constructor", "", "name; DROP TABLE city"])(
     "is a mistake of the client: %s",
     async (orderBy) => {
       const app = await createApp({
@@ -165,6 +165,23 @@ describe("ordering by a column that does not exist", () => {
       });
     },
   );
+
+  it("is up to a repository with orderings of its own", async () => {
+    class RankedRepository extends BaseRepository<typeof CityModel> {
+      override async paginate(
+        filter: Parameters<BaseRepository<typeof CityModel>["paginate"]>[0] = {},
+      ) {
+        const { orderBy, ...rest } = filter;
+        return super.paginate({ ...rest, orderBy: orderBy === "id" ? "id" : "name" });
+      }
+    }
+    const ranked = new BaseService(
+      new RankedRepository(CityModel, db.session()),
+      (city) => city.name,
+    );
+    const page = await ranked.paginate({ orderBy: "popularity" as "name" });
+    expect(page.items).toBeInstanceOf(Array);
+  });
 
   it("still orders by the ones that do", async () => {
     await service.create({ name: "Recife" });

@@ -42,8 +42,8 @@ força o download (`attachment`). O nome cai para o basename do arquivo.
 !!! danger "Sempre resolva caminhos vindos do cliente com `resolveDownloadPath`"
     Concatenar `req.params` num caminho abre porta para `../../etc/passwd`.
     `resolveDownloadPath(root, rel, subdir?)` recusa tudo o que sai da raiz: `..`,
-    caminho absoluto, byte nulo e link simbólico que aponta para fora. O
-    `subdir` passa pela mesma verificação.
+    byte nulo e link simbólico que aponta para fora. Um caminho que começa com `/`
+    começa na raiz. O `subdir` passa pela mesma verificação.
 
 !!! info "O que o cliente recebe para cada `Range`"
     | O header | A resposta |
@@ -152,7 +152,8 @@ combine com `logEntrySchema` para tipar cada item.
 
 `source=all` junta os arquivos numa linha do tempo só, pela data do campo
 `timestamp` de cada registro. Um registro sem `timestamp` fica ao lado do vizinho
-que está antes dele no arquivo.
+que está antes dele no arquivo. Um arquivo que não dá para ler fica de fora, com um aviso
+no log.
 
 Os arquivos são lidos linha a linha, e só a página pedida fica na memória: um log de
 vários gigabytes demora, mas não derruba o serviço. Para a mesma leitura no seu código,

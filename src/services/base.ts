@@ -10,7 +10,7 @@
  */
 
 import {
-  type BaseRepository,
+  BaseRepository,
   type InferInsert,
   type InferModel,
   type ModelClass,
@@ -111,7 +111,8 @@ export class BaseService<C extends ModelClass, Resp> {
    *
    * `orderBy` usually comes from the query string, so a column that does not exist is
    * refused here as a mistake of the client. The database would answer it with a failure of
-   * the server.
+   * the server. A repository that overrides `paginate` may know other orderings, so there
+   * the value goes through as it came.
    *
    * @param filter - Page, size, ordering and filters.
    * @returns The page envelope with mapped items.
@@ -122,7 +123,13 @@ export class BaseService<C extends ModelClass, Resp> {
   ): Promise<PaginationResult<Resp>> {
     const { orderBy } = filter;
     const model: C | undefined = Reflect.get(this.repository, "model");
-    if (orderBy && model && !Object.hasOwn(columnsOf(model), orderBy)) {
+    const isStandard = this.repository.paginate === BaseRepository.prototype.paginate;
+    if (
+      orderBy !== undefined &&
+      isStandard &&
+      model &&
+      !Object.hasOwn(columnsOf(model), orderBy)
+    ) {
       const message = `Cannot order by "${orderBy}"`;
       throw new ValidationException({
         message,

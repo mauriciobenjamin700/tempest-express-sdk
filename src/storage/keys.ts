@@ -9,6 +9,9 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
+/** What makes a path start at the root; a backslash only where it is a separator. */
+const LEADING_SEPARATORS = sep === "\\" ? /^[\\/]+/ : /^\/+/;
+
 /**
  * Whether `target` lies outside `root`, comparing the paths as text.
  *
@@ -56,21 +59,23 @@ function realExistingPath(target: string): string | null {
 /**
  * Resolve an untrusted path under a root directory, or refuse it.
  *
- * Refused: `..` that climbs out, an absolute path, a null byte, and a symlink
- * inside the root that points out of it. A root that is itself a link is fine,
- * because both sides are compared after following links.
+ * Refused: `..` that climbs out, another drive, a null byte, and a symlink inside the
+ * root that points out of it. A root that is itself a link is fine, because both sides
+ * are compared after following links. A leading slash means the root itself, which is
+ * how `req.path` and many stored keys are written.
  *
  * It is synchronous so that every caller shares it, `resolveDownloadPath`
  * included, whose signature is. The cost is one `lstat` and two `realpath`.
  *
  * @param root - The directory the path is confined to.
- * @param path - The untrusted relative path.
+ * @param path - The untrusted path.
  * @returns The absolute path, or `null` when it leaves the root.
  */
 export function confinePath(root: string, path: string): string | null {
-  if (path.includes("\0") || isAbsolute(path)) return null;
+  const local = path.replace(LEADING_SEPARATORS, "");
+  if (local.includes("\0") || isAbsolute(local)) return null;
   const base = resolve(root);
-  const target = resolve(base, path);
+  const target = resolve(base, local);
   if (isOutside(base, target)) return null;
 
   const realBase = realExistingPath(base);

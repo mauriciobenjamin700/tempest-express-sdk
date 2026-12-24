@@ -8,6 +8,7 @@ import {
   baseAppSettingsShape,
   createApp,
   envList,
+  jwtSettingsShape,
   loadSettings,
   minioSettingsShape,
   runServer,
@@ -67,7 +68,6 @@ describe("a variable set to an empty value", () => {
         HOST: blank,
         PORT: blank,
         DEBUG: blank,
-        DATABASE_URL: blank,
         CORS_ORIGINS: blank,
         UPLOAD_MAX_SIZE_BYTES: blank,
         MINIO_PUBLIC_ENDPOINT: blank,
@@ -81,13 +81,34 @@ describe("a variable set to an empty value", () => {
       PORT: 8000,
       DEBUG: false,
       DATABASE_URL: "sqlite://./app.db",
-      CORS_ORIGINS: ["*"],
+      CORS_ORIGINS: [],
       UPLOAD_MAX_SIZE_BYTES: 10 * 1024 * 1024,
       ALLOWED: ["a", "b"],
     });
     expect(settings.MINIO_PUBLIC_ENDPOINT).toBeUndefined();
     expect(settings.MINIO_PUBLIC_SECURE).toBeUndefined();
     expect(settings.PROXY_URL).toBeUndefined();
+  });
+
+  it.each(["JWT_SECRET", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY", "DATABASE_URL"])(
+    "does not pick the default of %s, in any environment",
+    (name) => {
+      const schema = z.object({
+        ...baseAppSettingsShape,
+        ...jwtSettingsShape,
+        ...minioSettingsShape,
+      });
+      for (const blank of ["", "  "]) {
+        for (const env of [{}, { NODE_ENV: "production" }]) {
+          expect(() => load(schema, { ...env, [name]: blank })).toThrow(name);
+        }
+      }
+    },
+  );
+
+  it("still leaves out one of those the service declared optional", () => {
+    const schema = z.object({ JWT_SECRET: z.string().optional() });
+    expect(load(schema, { JWT_SECRET: "" }).JWT_SECRET).toBeUndefined();
   });
 
   it("fails a required field instead of turning it into zero", () => {
@@ -136,15 +157,19 @@ describe("CORS", () => {
     };
   };
 
-  it.each([
-    ["the default of CORS_ORIGINS", loadSettings(z.object(baseAppSettingsShape), {})],
-    [
-      "a wildcard among others",
-      loadSettings(z.object(baseAppSettingsShape), {
-        CORS_ORIGINS: "https://a.example, *",
-      }),
-    ],
-  ])("answers a literal * to %s, never with credentials", async (_name, settings) => {
+  it.each([{}, { CORS_ORIGINS: "" }, { CORS_ORIGINS: "," }])(
+    "stays closed until CORS_ORIGINS names an origin: %j",
+    async (env) => {
+      const settings = loadSettings(z.object(baseAppSettingsShape), env);
+      const { allowed } = await ask(settings.CORS_ORIGINS, "https://evil.example");
+      expect(allowed).toBeNull();
+    },
+  );
+
+  it.each(["*", "https://a.example, *"])("answers a literal * to %j", async (origins) => {
+    const settings = loadSettings(z.object(baseAppSettingsShape), {
+      CORS_ORIGINS: origins,
+    });
     expect(await ask(settings.CORS_ORIGINS, "https://evil.example")).toEqual({
       allowed: "*",
       credentials: null,

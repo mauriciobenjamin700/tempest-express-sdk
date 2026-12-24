@@ -144,6 +144,7 @@ import type {
   AdminBusinessCardView,
 } from "@/admin/templates";
 import { resolveAdminTheme } from "@/admin/theme";
+import { FORM_FIELD_LIMIT } from "@/api/forms";
 import { type LogSource, type LogWindow, readNewestLogEntries } from "@/api/logs";
 import { JSONLogger } from "@/core";
 import { BaseRepository } from "@/db";
@@ -181,13 +182,6 @@ const LOG_EXPORT_MAX = 500;
 
 /** Cap on child rows an inline block renders. */
 const INLINE_ROW_LIMIT = 50;
-
-/**
- * Fields accepted in one submitted form. The parser's own default of 1000 is less
- * than a formset of {@link INLINE_ROW_LIMIT} rows with twenty columns sends; the
- * body size limit still bounds the request.
- */
-const FORM_FIELD_LIMIT = 10_000;
 
 /**
  * Highest page number a list asks the database for. Past it the row offset stops

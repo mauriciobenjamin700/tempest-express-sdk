@@ -10,8 +10,11 @@
 import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 import { sendError } from "@/api/errors";
+import { JSONLogger } from "@/core";
 import { HTTP_500_LOG_FILE, LEVEL_LOG_FILES } from "@/utils/log";
 import { type RequestHandler, Router } from "express";
+
+const logger = new JSONLogger("tempest_express_sdk.api.logs");
 
 /** Selector for which log file(s) to read. */
 export type LogSource = "all" | "debug" | "info" | "warning" | "error" | "500";
@@ -67,6 +70,9 @@ export interface LogWindowResult {
  * The files are read line by line, and only the records that may still be in the window
  * are kept: memory follows `skip + take`, not the size of a log nobody rotated.
  *
+ * With several files, one that cannot be read is left out with a warning. When it is the
+ * only one asked for, its error is thrown.
+ *
  * @param dir - The log directory.
  * @param source - Which file(s) to read.
  * @param window - Which records to return.
@@ -79,8 +85,17 @@ export async function readNewestLogEntries(
 ): Promise<LogWindowResult> {
   const { skip = 0, take, accept = () => true } = window;
   const tails: LogTail[] = [];
-  for (const file of filesFor(dir, source)) {
-    tails.push(await readTail(file, skip + take, accept));
+  const files = filesFor(dir, source);
+  for (const file of files) {
+    try {
+      tails.push(await readTail(file, skip + take, accept));
+    } catch (error) {
+      if (files.length === 1) throw error;
+      logger.warning("Log file left out: it cannot be read", {
+        file,
+        error: String(error),
+      });
+    }
   }
   return {
     items: timeline(tails)

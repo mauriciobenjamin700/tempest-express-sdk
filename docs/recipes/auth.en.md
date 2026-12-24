@@ -166,6 +166,8 @@ Mounted routes:
   login, after the activation.
 - **Password change**: refresh tokens issued under the old password stop working. Access
   tokens already issued last until they expire (`accessTtlSeconds`, 1 hour by default).
+  A refresh token without the `pwd` claim, from before 0.35 or signed by your own code, is
+  not tied to a password: refreshing it keeps its expiry, and then the user logs in again.
 - **MFA**: native `TOTPHelper` (RFC 6238). `enroll` generates the secret + QR
   URI; `confirm` verifies a code and turns MFA on; a wrong code → **422**. With MFA on,
   another `enroll` without a code → **409** `MFA_ALREADY_ENABLED`.

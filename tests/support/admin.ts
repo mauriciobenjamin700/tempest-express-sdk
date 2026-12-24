@@ -14,10 +14,10 @@ import {
   PasswordUtils,
   UserModelAuthBackend,
   column,
+  createApp,
   createTestDatabase,
   makeAdminRouter,
 } from "@/index";
-import express from "express";
 import type { AsyncEngine } from "tempest-db-js";
 
 /** The operators' table. */
@@ -138,17 +138,20 @@ export async function bootAdmin(setup: {
 
   const site = new AdminSite({ title: "Panel" });
   setup.configure(site);
-  const app = express();
-  app.use(
-    makeAdminRouter(site, {
-      engine: db.engine,
-      authBackend: new UserModelAuthBackend(OperatorModel, { passwords }),
-      secretKey: "a-test-secret-that-is-long-enough-32",
-      cookieSecure: false,
-      showMetrics: false,
-      ...setup.options,
-    }),
-  );
+  const app = await createApp({
+    configure: (router) => {
+      router.use(
+        makeAdminRouter(site, {
+          engine: db.engine,
+          authBackend: new UserModelAuthBackend(OperatorModel, { passwords }),
+          secretKey: "a-test-secret-that-is-long-enough-32",
+          cookieSecure: false,
+          showMetrics: false,
+          ...setup.options,
+        }),
+      );
+    },
+  });
   const server = await new Promise<Server>((resolve) => {
     const listening = app.listen(0, "127.0.0.1", () => resolve(listening));
   });

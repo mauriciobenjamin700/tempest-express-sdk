@@ -165,6 +165,8 @@ Rotas montadas:
   signup responde **201** com `tokens: null`. Os tokens vêm no login, depois da ativação.
 - **Troca de senha**: os refresh tokens emitidos com a senha antiga param de valer. Os
   tokens de acesso já emitidos valem até expirar (`accessTtlSeconds`, 1 hora por padrão).
+  Um refresh token sem a claim `pwd`, de antes da 0.35 ou assinado pelo seu código, não está
+  preso a uma senha: renová-lo mantém a validade original, e depois o usuário faz login.
 - **MFA**: `TOTPHelper` nativo (RFC 6238). `enroll` gera o segredo e a URI de QR;
   `confirm` verifica um código e liga o MFA; código errado → **422**. Com o MFA ligado,
   um novo `enroll` sem código → **409** `MFA_ALREADY_ENABLED`.

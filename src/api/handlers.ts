@@ -114,6 +114,22 @@ const REFUSED_BODY_CODES: Readonly<Record<number, string>> = {
 };
 
 /**
+ * What Express's body parsers call each reason to refuse a body. Errors of an API client
+ * may have a status and a `type` as well, and their message is not for our own client.
+ */
+const REFUSED_BODY_TYPES: ReadonlySet<unknown> = new Set([
+  "charset.unsupported",
+  "encoding.unsupported",
+  "entity.parse.failed",
+  "entity.too.large",
+  "entity.verify.failed",
+  "parameters.too.many",
+  "querystring.parse.rangeError",
+  "request.aborted",
+  "request.size.invalid",
+]);
+
+/**
  * The exception for a body `express.json()` and its siblings refused.
  *
  * They fail with an `http-errors` object rather than an {@link AppException}: a
@@ -126,7 +142,7 @@ const REFUSED_BODY_CODES: Readonly<Record<number, string>> = {
 function refusedBody(err: unknown): AppException | null {
   if (!(err instanceof Error)) return null;
   const { status, type } = err as Error & { status?: unknown; type?: unknown };
-  if (typeof status !== "number" || typeof type !== "string") return null;
+  if (typeof status !== "number" || !REFUSED_BODY_TYPES.has(type)) return null;
   const code = REFUSED_BODY_CODES[status];
   if (code === undefined) return null;
   return new AppException({
