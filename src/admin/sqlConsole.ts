@@ -46,18 +46,20 @@
 export const SqlCapability = {
   /** `SELECT`, `WITH … SELECT`, `EXPLAIN`, `SHOW`. */
   READ: "read",
-  /** Adds rows. */
+  /** Adds rows. An insert that may overwrite one needs `UPDATE` as well. */
   INSERT: "insert",
   /** Changes rows. */
   UPDATE: "update",
   /** Removes rows. */
   DELETE: "delete",
-  /** `CREATE` / `ALTER` / `COMMENT`. */
+  /** `CREATE` / `ALTER` / `COMMENT`, and the table a `SELECT … INTO` creates. */
   DDL: "ddl",
   /** `DROP` and `TRUNCATE`: irreversible structure loss. */
   DROP: "drop",
   /**
-   * `GRANT` / `REVOKE` / `SET`, and anything the analyser cannot classify.
+   * `GRANT` / `REVOKE` / `SET`, a call to a built-in function that acts on the
+   * server (`setval`, `pg_terminate_backend`, `lo_export`, …), and anything the
+   * analyser cannot classify.
    * Unknown statements land here on purpose, so a construct nobody anticipated
    * needs the most privileged capability rather than the least.
    */
@@ -87,6 +89,74 @@ const STATEMENT_CAPABILITIES: Record<string, SqlCapability> = {
   truncate: SqlCapability.DROP,
 };
 
+/**
+ * Built-in functions that act rather than compute, reachable from a plain
+ * `SELECT`: they change a setting or a sequence, signal another connection, touch
+ * files on the database host, or run SQL carried in a string — which the table
+ * rules cannot see into. Calling one needs {@link SqlCapability.ADMIN}.
+ *
+ * The list is a courtesy, not a boundary. A function defined by the application
+ * can do any of this under a name nobody could put here.
+ */
+const ACTING_FUNCTIONS: ReadonlySet<string> = new Set([
+  "set_config",
+  "setval",
+  "nextval",
+  "pg_advisory_lock",
+  "pg_advisory_lock_shared",
+  "pg_cancel_backend",
+  "pg_terminate_backend",
+  "pg_reload_conf",
+  "pg_rotate_logfile",
+  "pg_promote",
+  "pg_switch_wal",
+  "pg_create_restore_point",
+  "pg_backup_start",
+  "pg_backup_stop",
+  "pg_start_backup",
+  "pg_stop_backup",
+  "pg_wal_replay_pause",
+  "pg_wal_replay_resume",
+  "pg_logical_emit_message",
+  "pg_create_logical_replication_slot",
+  "pg_create_physical_replication_slot",
+  "pg_drop_replication_slot",
+  "pg_stat_reset",
+  "pg_read_file",
+  "pg_read_binary_file",
+  "pg_ls_dir",
+  "pg_stat_file",
+  "lo_creat",
+  "lo_create",
+  "lo_export",
+  "lo_from_bytea",
+  "lo_import",
+  "lo_put",
+  "lo_truncate",
+  "lo_unlink",
+  "lowrite",
+  "dblink",
+  "dblink_connect",
+  "dblink_exec",
+  "dblink_open",
+  "dblink_send_query",
+  "query_to_xml",
+  "query_to_xmlschema",
+  "query_to_xml_and_xmlschema",
+  "table_to_xml",
+  "table_to_xml_and_xmlschema",
+  "schema_to_xml",
+  "schema_to_xml_and_xmlschema",
+  "database_to_xml",
+  "database_to_xml_and_xmlschema",
+  "load_file",
+  "load_extension",
+  "writefile",
+]);
+
+/** A node of the parsed statement tree. */
+type SqlNode = Record<string, unknown>;
+
 /** What the analyser concluded about a submitted statement. */
 export interface SqlAnalysis {
   /** How many statements the text carries. */
@@ -109,7 +179,10 @@ export interface SqlConsolePolicy {
   allowTables?: readonly string[];
   /** Tables that may never be touched, whatever `allowTables` says. */
   denyTables?: readonly string[];
-  /** Refuse an `UPDATE`/`DELETE` with no `WHERE`. Default `true`. */
+  /**
+   * Refuse an `UPDATE`/`DELETE` with no `WHERE`, wherever in the statement it is.
+   * Default `true`.
+   */
   requireWhereOnWrites?: boolean;
   /** Rows returned to the browser. Default `200`. */
   maxRows?: number;
@@ -168,7 +241,42 @@ export async function loadSqlParser(): Promise<SqlParser> {
 }
 
 /**
+ * Read the unqualified name of the function a node calls.
+ *
+ * @param node - A tree node.
+ * @returns The lowercased name, or `null` when the node is not a call.
+ */
+function calledFunction(node: SqlNode): string | null {
+  if (node.type !== "function") return null;
+  const parts = (node.name as { name?: { value?: unknown }[] } | undefined)?.name;
+  const last = Array.isArray(parts) ? parts.at(-1)?.value : undefined;
+  return typeof last === "string" ? last.toLowerCase() : null;
+}
+
+/**
+ * Tell whether an insert may overwrite a row that already exists: `REPLACE`,
+ * `INSERT OR REPLACE`, `ON DUPLICATE KEY UPDATE`, `ON CONFLICT … DO UPDATE`.
+ *
+ * @param node - A tree node.
+ * @returns `true` when the insert also changes rows.
+ */
+function overwritesRows(node: SqlNode): boolean {
+  if (node.type === "replace") return true;
+  if (node.type !== "insert") return false;
+  const alternative = (node.or as { value?: unknown }[] | null | undefined)?.at(-1);
+  if (String(alternative?.value ?? "").toLowerCase() === "replace") return true;
+  if (node.on_duplicate_update) return true;
+  const conflict = node.conflict as { action?: { expr?: SqlNode } } | null | undefined;
+  return conflict?.action?.expr?.type === "update";
+}
+
+/**
  * Classify a submitted statement.
+ *
+ * The whole tree is read, not only the outermost keyword. In
+ * `WITH gone AS (DELETE FROM users RETURNING *) SELECT * FROM gone` the statement
+ * is a `SELECT` and the effect is a `DELETE`; `SELECT … INTO` creates a table; and
+ * a function call can write from anywhere an expression can stand.
  *
  * Text the parser cannot understand is not rejected here — it comes back as
  * `parsed: false` needing {@link SqlCapability.ADMIN}, so an unanticipated
@@ -187,6 +295,52 @@ export function analyzeSql(sql: string, dialect: string, parser: SqlParser): Sql
   let parsed = true;
   let unscopedWrite = false;
 
+  /**
+   * Record what a node writes, then what every node under it does.
+   *
+   * An `UPDATE` with no table of its own is the `DO UPDATE` of an upsert, whose
+   * conflict target already limits it to one row.
+   */
+  function visit(node: unknown): void {
+    if (typeof node !== "object" || node === null) return;
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    const current = node as SqlNode;
+    const type = String(current.type ?? "").toLowerCase();
+    const capability = Object.hasOwn(STATEMENT_CAPABILITIES, type)
+      ? STATEMENT_CAPABILITIES[type]
+      : undefined;
+    if (capability !== undefined && capability !== SqlCapability.READ) {
+      capabilities.add(capability);
+    }
+    if (overwritesRows(current)) capabilities.add(SqlCapability.UPDATE);
+    if ((type === "update" || type === "delete") && current.table && !current.where) {
+      unscopedWrite = true;
+    }
+    if (type === "into") visitInto(current);
+    if (ACTING_FUNCTIONS.has(calledFunction(current) ?? "")) {
+      capabilities.add(SqlCapability.ADMIN);
+    }
+    Object.values(current).forEach(visit);
+  }
+
+  /**
+   * Record where a `SELECT … INTO` sends its rows: a new table, a file on the
+   * database host, or — writing nothing — a session variable.
+   */
+  function visitInto(into: SqlNode): void {
+    const keyword = String(into.keyword ?? "").toLowerCase();
+    if (keyword === "var") return;
+    if (keyword === "outfile" || keyword === "dumpfile") {
+      capabilities.add(SqlCapability.ADMIN);
+      return;
+    }
+    capabilities.add(SqlCapability.DDL);
+    if (typeof into.expr === "string") tables.add(into.expr.toLowerCase());
+  }
+
   try {
     const ast = parser.astify(sql, { database: dialect });
     const list = (Array.isArray(ast) ? ast : [ast]) as Record<string, unknown>[];
@@ -194,9 +348,7 @@ export function analyzeSql(sql: string, dialect: string, parser: SqlParser): Sql
     for (const statement of list) {
       const type = String(statement.type ?? "").toLowerCase();
       capabilities.add(STATEMENT_CAPABILITIES[type] ?? SqlCapability.ADMIN);
-      if ((type === "update" || type === "delete") && !statement.where) {
-        unscopedWrite = true;
-      }
+      visit(statement);
     }
   } catch {
     parsed = false;
@@ -255,6 +407,14 @@ export function checkSqlPolicy(
   }
 
   const denied = new Set((policy.denyTables ?? []).map((name) => name.toLowerCase()));
+  if (denied.size > 0 && !analysis.parsed) {
+    return {
+      allowed: false,
+      reason:
+        "The statement could not be parsed, so its tables cannot be checked " +
+        "against the ones denied here.",
+    };
+  }
   for (const table of analysis.tables) {
     if (denied.has(table)) {
       return { allowed: false, reason: `Table "${table}" is not available here.` };

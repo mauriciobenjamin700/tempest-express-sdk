@@ -743,10 +743,32 @@ agrupa palavra-chave: `read`, `insert`, `update`, `delete`, `ddl`, `drop`
 Statement que o parser **não entende** cai em `admin` de propósito: construção
 que ninguém antecipou exige a capability mais privilegiada, não a menos.
 
+Vale o que o statement **faz**, não a primeira palavra dele, tanto para a
+política quanto para a trilha de auditoria:
+
+| Statement | Exige |
+| --- | --- |
+| `WITH d AS (DELETE FROM users … RETURNING id) SELECT * FROM d` | `read` + `delete` |
+| `SELECT * INTO copied FROM users` | `read` + `ddl` |
+| `INSERT … ON CONFLICT … DO UPDATE`, `ON DUPLICATE KEY UPDATE`, `REPLACE` | `insert` + `update` |
+| `COPY …`, `EXPLAIN …`, `DO $$ … $$` (o parser não os lê) | `admin` |
+| `SELECT … INTO OUTFILE` (MySQL) | `read` + `admin` |
+| `SELECT setval(…)`, `set_config(…)`, `pg_terminate_backend(…)`, `lo_export(…)`, `dblink(…)`, `query_to_xml(…)` e outras funções nativas que agem no servidor | `read` + `admin` |
+
+!!! info "Console só de leitura roda em transação só de leitura"
+    Uma função que **você** criou pode escrever com qualquer nome, e nenhuma
+    lista de nomes cobre isso. Por isso, no PostgreSQL e no MySQL, quando a
+    política concede só `read` e você não passou `run`, o statement roda dentro
+    de uma transação `READ ONLY` e o próprio banco recusa a escrita. O SQLite não
+    tem transação assim. Com o seu `run`, a conexão é sua: abra-a com o papel
+    restrito acima.
+
 Outras guardas: `requireWhereOnWrites` (default `true`) recusa `UPDATE`/`DELETE`
-sem `WHERE`; `allowTables`/`denyTables` restringem as tabelas — com allowlist,
-statement que não nomeia tabela nenhuma também é recusado, para `allowTables`
-falhar fechado; `maxRows` (default 200) limita o que volta para o navegador.
+sem `WHERE`, inclusive dentro de CTE; `allowTables`/`denyTables` restringem as
+tabelas — com allowlist, statement que não nomeia tabela nenhuma também é
+recusado, para `allowTables` falhar fechado, e com denylist é recusado o
+statement que o parser não lê, porque as tabelas dele são desconhecidas;
+`maxRows` (default 200) limita o que volta para o navegador.
 
 **Toda tentativa** — permitida ou recusada — vai para `onAudit`, com o SQL, o
 operador, o veredito, o motivo, a duração e a contagem de linhas. Hook que

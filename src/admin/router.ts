@@ -239,8 +239,10 @@ export interface AdminSqlConsoleOptions {
   policy?: SqlConsolePolicy;
   /**
    * Executes an approved statement. Omitted runs it on the request's own
-   * session — point this at a restricted database role instead whenever the
-   * console can do more than read.
+   * session, inside a read-only transaction when the policy only grants `read`
+   * and the database has one (PostgreSQL, MySQL). Point this at a restricted
+   * database role instead whenever the console can do more than read; what it
+   * runs, it runs as is.
    */
   run?: (sql: string, session: AsyncSession) => Promise<Record<string, unknown>[]>;
   /** Parser dialect. Default `"postgresql"`. */
@@ -292,6 +294,37 @@ async function runCustomAction(
   context: AdminActionContext,
 ): Promise<AdminActionResult | null> {
   return (await action.handler(context)) ?? null;
+}
+
+/** Databases whose transactions can be opened read-only. */
+const READ_ONLY_TRANSACTION_DIALECTS: ReadonlySet<string> = new Set([
+  "postgresql",
+  "mysql",
+]);
+
+/**
+ * Run a console statement on the request's own session.
+ *
+ * A console that may only read runs inside a read-only transaction where the
+ * database has one, so the database refuses what the analyser could not see: a
+ * write inside a function the application defined. SQLite has no such
+ * transaction, and there the policy is all that stands in the way.
+ *
+ * @param sql - The approved statement.
+ * @param session - The request's session.
+ * @param capabilities - What the console may do.
+ * @returns The rows.
+ */
+async function runOnRequestSession(
+  sql: string,
+  session: AsyncSession,
+  capabilities: readonly SqlCapability[],
+): Promise<Record<string, unknown>[]> {
+  const readsOnly = capabilities.every((capability) => capability === SqlCapability.READ);
+  if (!readsOnly || !READ_ONLY_TRANSACTION_DIALECTS.has(session.dialectName)) {
+    return session.raw(sql).all();
+  }
+  return session.transaction((tx) => tx.raw(sql).all(), { readOnly: true });
 }
 
 /**
@@ -862,7 +895,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         try {
           rows =
             console_.run === undefined
-              ? await state.dbSession.raw(sql).all()
+              ? await runOnRequestSession(sql, state.dbSession, capabilities)
               : await console_.run(sql, state.dbSession);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

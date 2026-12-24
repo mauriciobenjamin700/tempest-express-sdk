@@ -745,10 +745,32 @@ groups keywords: `read`, `insert`, `update`, `delete`, `ddl`, `drop` (`DROP` and
 statement the parser **cannot** understand lands in `admin` on purpose: a
 construct nobody anticipated needs the most privileged capability, not the least.
 
+What counts is what the statement **does**, not its first word, both for the
+policy and for the audit trail:
+
+| Statement | Needs |
+| --- | --- |
+| `WITH d AS (DELETE FROM users … RETURNING id) SELECT * FROM d` | `read` + `delete` |
+| `SELECT * INTO copied FROM users` | `read` + `ddl` |
+| `INSERT … ON CONFLICT … DO UPDATE`, `ON DUPLICATE KEY UPDATE`, `REPLACE` | `insert` + `update` |
+| `COPY …`, `EXPLAIN …`, `DO $$ … $$` (the parser does not read them) | `admin` |
+| `SELECT … INTO OUTFILE` (MySQL) | `read` + `admin` |
+| `SELECT setval(…)`, `set_config(…)`, `pg_terminate_backend(…)`, `lo_export(…)`, `dblink(…)`, `query_to_xml(…)` and other built-ins that act on the server | `read` + `admin` |
+
+!!! info "A read-only console runs in a read-only transaction"
+    A function **you** created can write under any name, and no list of names
+    covers that. So, on PostgreSQL and MySQL, when the policy grants only `read`
+    and you did not pass a `run`, the statement runs inside a `READ ONLY`
+    transaction and the database itself refuses the write. SQLite has no such
+    transaction. With your own `run`, the connection is yours: open it with the
+    restricted role above.
+
 Other guards: `requireWhereOnWrites` (default `true`) refuses an `UPDATE`/`DELETE`
-with no `WHERE`; `allowTables`/`denyTables` restrict the tables — with an allow
-list, a statement naming no table at all is refused too, so `allowTables` fails
-closed; `maxRows` (default 200) bounds what comes back to the browser.
+with no `WHERE`, inside a CTE too; `allowTables`/`denyTables` restrict the tables
+— with an allow list, a statement naming no table at all is refused too, so
+`allowTables` fails closed, and with a deny list a statement the parser cannot
+read is refused, because its tables are unknown; `maxRows` (default 200) bounds
+what comes back to the browser.
 
 **Every attempt** — allowed or refused — reaches `onAudit` with the SQL, the
 operator, the verdict, the reason, the duration and the row count. A hook that
