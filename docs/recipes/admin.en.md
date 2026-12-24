@@ -396,6 +396,11 @@ comma, quote or newline) and the JSON is an array of column→value objects.
     (default `5000`) — it is what keeps a curious click on a large table from
     becoming an outage. Raise it deliberately.
 
+    Rows are read and sent 500 at a time, so the process does not grow with the
+    file. If the database goes away midway the download fails, instead of ending
+    short and looking complete. On MySQL, sorting by a `real`, `enum` or `bigint`
+    column reads everything at once, up to the cap.
+
 ## 8. Foreign-key select
 
 A foreign-key column whose target model is **registered on the same site**
@@ -418,8 +423,11 @@ site.register(
 
 A foreign key to an **unregistered** table, or to one the operator may not view
 (section 9), stays a text input — an empty dropdown would be worse than the raw
-field. Options are capped at 1000 rows; past that the target table wants a
-search box, not a list.
+field.
+
+Options come in the order of their labels and stop at the first 1000. When there
+are more, the list ends with `Only the first 1000 are listed.`, and the target
+table wants a search box (section 15), not a list.
 
 ## 9. Role-based access control
 
@@ -731,7 +739,8 @@ single submit that creates, edits and deletes at once.
     table.
 
 !!! info "Row cap"
-    The block renders at most 50 children and says how many exist in total. A
+    The block renders the 50 oldest children (by `createdAt`; without that column,
+    the first 50 by primary key) and says how many exist in total. A
     parent with more than that wants the child's own list view with a filter,
     not a giant formset on the parent's page.
 

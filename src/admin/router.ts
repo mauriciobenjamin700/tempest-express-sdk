@@ -29,6 +29,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import type {
   AdminAction,
   AdminActionContext,
@@ -47,7 +48,7 @@ import {
   isSortableColumn,
 } from "@/admin/columns";
 import { type AdminModel, NEVER_LISTED } from "@/admin/config";
-import { type CsvRow, readCsv, toCsv, toJson, unguardRow } from "@/admin/csv";
+import { type CsvRow, readCsv, unguardRow, writeCsv, writeJson } from "@/admin/csv";
 import {
   type CardData,
   type MetricCard,
@@ -62,14 +63,17 @@ import {
   failureRecord,
   unlessUnreadable,
 } from "@/admin/databaseErrors";
+import { exportRows } from "@/admin/exportRows";
 import {
   buildFormFields,
   foreignKeyFields,
   foreignKeyLabel,
+  foreignKeyLabelField,
   formatCellValue,
   formatFieldValue,
   parseFormBody,
   parseMoment,
+  withOption,
 } from "@/admin/forms";
 import {
   type InlineRow,
@@ -1302,20 +1306,18 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return;
       }
 
-      const query = await resolveListQuery(req, admin, state);
-      const { items: rows } = await findRows(
-        admin,
-        state.dbSession,
-        query,
-        1,
-        exportMaxRows,
-      );
-      const payload = format === "csv" ? toCsv(admin, rows) : toJson(admin, rows);
+      const query = await resolveListQuery(req, admin, state, false);
+      const rows = exportRows(admin, state.dbSession, query, exportMaxRows);
+      const document = (format === "csv" ? writeCsv : writeJson)(admin, rows);
+      const opening = await document.next();
       res
         .status(200)
         .type(format === "csv" ? "text/csv; charset=utf-8" : "application/json")
         .set("content-disposition", `attachment; filename="${admin.slug()}.${format}"`)
-        .send(payload);
+        .write(opening.value);
+      await pipeline(document, res).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") throw error;
+      });
     }),
   );
 
@@ -1541,18 +1543,13 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           ? undefined
           : or(...searchable.map((name) => ({ [name]: { ilike: `%${term}%` } })));
 
-      const page = await referenced.repository(state.dbSession).paginate({
-        page: 1,
-        pageSize: AUTOCOMPLETE_LIMIT,
-        ...(filters === undefined ? {} : { filters: filters as never }),
-      });
-
-      res.json({
-        options: (page.items as Record<string, unknown>[]).map((row) => ({
-          value: String(row[referenced.identityField]),
-          label: foreignKeyLabel(referenced, row),
-        })),
-      });
+      const { options } = await findOptions(
+        referenced,
+        state,
+        AUTOCOMPLETE_LIMIT,
+        filters,
+      );
+      res.json({ options });
     }),
   );
 
@@ -1964,14 +1961,21 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         childAdmin === null
           ? new BaseRepository(inline.model, state.dbSession)
           : childAdmin.repository(state.dbSession);
-      const children = (await repository.list({
-        [inline.fkField]: parentId,
-      } as never)) as Record<string, unknown>[];
+      const filters = { [inline.fkField]: parentId } as never;
+      const { items: children, nextCursor } = await repository.cursorPaginate({
+        filters,
+        limit: INLINE_ROW_LIMIT,
+        ascending: true,
+        ...(Object.hasOwn(adminColumns(inline.model), "createdAt")
+          ? { orderBy: "createdAt" as never }
+          : {}),
+      });
+      const shown = children as Record<string, unknown>[];
+      const truncated = nextCursor !== null;
+      const total = truncated ? await repository.count(filters) : shown.length;
 
       const label =
         inline.label ?? childAdmin?.verboseNamePlural() ?? humanizeField(inline.slug);
-      const shown = children.slice(0, INLINE_ROW_LIMIT);
-      const truncated = children.length > shown.length;
 
       const canCreate =
         childAdmin !== null &&
@@ -1992,7 +1996,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           );
         blocks.push({
           label,
-          total: children.length,
+          total,
           columns,
           editable: false,
           canDelete: false,
@@ -2034,7 +2038,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
 
       blocks.push({
         label,
-        total: children.length,
+        total,
         columns: blank.fields.map((field) => field.label),
         editable: true,
         canDelete:
@@ -2376,7 +2380,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     state: AdminRequestState,
   ): Promise<string> {
     const columns = adminColumns(admin.model);
-    const query = await resolveListQuery(req, admin, state);
+    const query = await resolveListQuery(req, admin, state, true);
     const page = Math.min(
       LAST_PAGE,
       Math.max(1, Number.parseInt(queryString(req.query.page), 10) || 1),
@@ -2478,6 +2482,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    * @param admin - The model configuration.
    * @param state - The authenticated request state, which decides the related
    *   rows a foreign-key filter may offer.
+   * @param offering - Whether the filters will be shown. An export only applies them,
+   *   so it does not read the rows they would offer.
    * @returns The condition, ordering, filter view models and the query-string
    *   parameters every generated link has to carry forward.
    */
@@ -2485,6 +2491,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     req: Request,
     admin: AdminModel,
     state: AdminRequestState,
+    offering: boolean,
   ): Promise<ResolvedListQuery> {
     const columns = adminColumns(admin.model);
     const search = queryString(req.query.q);
@@ -2524,7 +2531,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         continue;
       }
 
-      const related = await relatedOptions(column, state);
+      const related = offering ? await relatedOptions(column, state) : null;
       const options = related ?? spec.options;
       const value = queryString(req.query[`filter_${field}`]);
       if (value !== "") {
@@ -2539,11 +2546,9 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         value,
         valueFrom: "",
         valueTo: "",
-        options: options.map((option) => ({
-          value: option.value,
-          label: option.label,
-          selected: option.value === value,
-        })),
+        options: (related === null ? options : withOption(options, value)).map(
+          (option) => ({ ...option, selected: option.value === value }),
+        ),
       });
     }
 
@@ -2601,8 +2606,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    *
    * @param column - The column to inspect.
    * @param state - The authenticated request state.
-   * @returns The related-row options (capped), or `null` when there is none to
-   *   offer.
+   * @returns The related-row options, in label order and closed by a note when they
+   *   were capped, or `null` when there is none to offer.
    */
   async function relatedOptions(
     column: Column<unknown>,
@@ -2611,14 +2616,41 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     const table = foreignKeyTable(column);
     const referenced = table === null ? null : relatedAdmin(table, state);
     if (referenced === null) return null;
-    const rows = (await referenced.repository(state.dbSession).list()) as Record<
-      string,
-      unknown
-    >[];
-    return rows.slice(0, FK_OPTION_CAP).map((row) => ({
+    const { options, more } = await findOptions(referenced, state, FK_OPTION_CAP);
+    if (!more) return options;
+    const note = `Only the first ${FK_OPTION_CAP} are listed.`;
+    return [...options, { value: "", label: note, disabled: true }];
+  }
+
+  /**
+   * Read the first rows of a model as options, in the order of their labels.
+   *
+   * @param referenced - The configuration of the model offered.
+   * @param state - The authenticated request state.
+   * @param limit - The most rows to read.
+   * @param filters - The condition they match, or `undefined` for any row.
+   * @returns The options, and whether the table has more of them.
+   */
+  async function findOptions(
+    referenced: AdminModel,
+    state: AdminRequestState,
+    limit: number,
+    filters?: Condition,
+  ): Promise<{ options: AdminSelectOption[]; more: boolean }> {
+    const orderBy = foreignKeyLabelField(referenced);
+    const { items, nextCursor } = await referenced
+      .repository(state.dbSession)
+      .cursorPaginate({
+        limit,
+        ascending: true,
+        ...(orderBy === undefined ? {} : { orderBy: orderBy as never }),
+        ...(filters === undefined ? {} : { filters: filters as never }),
+      });
+    const options = (items as Record<string, unknown>[]).map((row) => ({
       value: String(row[referenced.identityField]),
       label: foreignKeyLabel(referenced, row),
     }));
+    return { options, more: nextCursor !== null };
   }
 
   /**

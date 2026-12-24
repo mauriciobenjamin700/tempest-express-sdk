@@ -233,35 +233,54 @@ function csvCell(column: Column<unknown> | undefined, value: unknown): string {
 }
 
 /**
- * Serialize rows to a CSV document with a header row.
+ * Write rows as a CSV document with a header row, CRLF-delimited as the format
+ * specifies.
  *
  * @param admin - The model configuration being exported.
- * @param rows - The rows to serialize.
- * @returns The CSV text, CRLF-delimited as the format specifies.
+ * @param pages - The rows, a page at a time.
+ * @returns The text, in one piece per page. The first piece is never missing, so
+ *   asking for it is how to learn that the rows can be read.
  */
-export function toCsv(admin: AdminModel, rows: Record<string, unknown>[]): string {
+export async function* writeCsv(
+  admin: AdminModel,
+  pages: AsyncIterable<Record<string, unknown>[]>,
+): AsyncGenerator<string> {
   const columns = adminColumns(admin.model);
   const names = admin.listDisplayNames();
-  const lines = [
-    names.map(quoteField),
-    ...rows.map((row) => names.map((name) => csvCell(columns[name], row[name]))),
-  ];
-  return `${lines.map((cells) => cells.join(",")).join("\r\n")}\r\n`;
+  let pending = `${names.map(quoteField).join(",")}\r\n`;
+  for await (const rows of pages) {
+    for (const row of rows) {
+      pending += `${names.map((name) => csvCell(columns[name], row[name])).join(",")}\r\n`;
+    }
+    yield pending;
+    pending = "";
+  }
+  if (pending !== "") yield pending;
 }
 
 /**
- * Serialize rows to a JSON array of column→value objects.
+ * Write rows as a JSON array of column→value objects, indented by two spaces.
  *
  * @param admin - The model configuration being exported.
- * @param rows - The rows to serialize.
- * @returns The JSON text.
+ * @param pages - The rows, a page at a time.
+ * @returns The text, in one piece per page and one that closes the array.
  */
-export function toJson(admin: AdminModel, rows: Record<string, unknown>[]): string {
+export async function* writeJson(
+  admin: AdminModel,
+  pages: AsyncIterable<Record<string, unknown>[]>,
+): AsyncGenerator<string> {
   const names = admin.listDisplayNames();
-  return stringifyJson(
-    rows.map((row) =>
-      Object.fromEntries(names.map((name) => [name, exportValue(row[name])])),
-    ),
-    2,
-  );
+  let separator = "[\n  ";
+  for await (const rows of pages) {
+    let piece = "";
+    for (const row of rows) {
+      const record = Object.fromEntries(
+        names.map((name) => [name, exportValue(row[name])]),
+      );
+      piece += separator + stringifyJson(record, 2).replaceAll("\n", "\n  ");
+      separator = ",\n  ";
+    }
+    yield piece;
+  }
+  yield separator.startsWith("[") ? "[]" : "\n]";
 }

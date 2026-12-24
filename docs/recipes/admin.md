@@ -396,6 +396,11 @@ vira ISO, `bigint` vira string decimal, binário vira base64.
     (default `5000`) — é o que impede um clique curioso numa tabela grande de
     virar incidente. Suba o teto conscientemente.
 
+    As linhas são lidas e enviadas de 500 em 500, então a memória do processo não
+    cresce com o arquivo. Se o banco cair no meio, o download falha em vez de
+    terminar pela metade parecendo completo. No MySQL, ordenar por coluna `real`,
+    `enum` ou `bigint` lê tudo de uma vez, até o teto.
+
 ## 8. Select de chave estrangeira
 
 Uma coluna FK cujo model de destino está **registrado no mesmo site** vira um
@@ -417,9 +422,11 @@ site.register(
 ```
 
 FK para tabela **não registrada**, ou que o operador não pode ver (seção 9),
-continua input de texto — um dropdown vazio seria pior que o campo cru. As
-opções são limitadas a 1000 linhas; acima disso a tabela de destino pede um
-campo de busca, não uma lista.
+continua input de texto — um dropdown vazio seria pior que o campo cru.
+
+As opções vêm na ordem do rótulo e param nas 1000 primeiras. Quando há mais, a
+lista termina com `Only the first 1000 are listed.`, e a tabela de destino pede um
+campo de busca (seção 15), não uma lista.
 
 ## 9. Controle de acesso por papel
 
@@ -727,7 +734,8 @@ salvo num submit só que faz criação, edição e exclusão de uma vez.
     tabela inteira.
 
 !!! info "Limite de linhas"
-    O bloco renderiza no máximo 50 filhos e diz quantos existem no total. Pai
+    O bloco renderiza os 50 filhos mais antigos (por `createdAt`; sem essa coluna,
+    os 50 primeiros pela chave primária) e diz quantos existem no total. Pai
     com mais filhos que isso quer a listagem do próprio filho com filtro, não
     um formset gigante na página do pai.
 

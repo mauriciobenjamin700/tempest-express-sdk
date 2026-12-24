@@ -15,6 +15,7 @@ import {
   foreignKeyTable,
   humanizeField,
   isColumnOptional,
+  isSearchableColumn,
   widgetForColumn,
 } from "@/admin/columns";
 import type { AdminModel } from "@/admin/config";
@@ -278,7 +279,10 @@ export function buildFormFields(
  * @param value - The current value (`""` for none).
  * @returns The options, holding the value.
  */
-function withOption(options: AdminSelectOption[], value: string): AdminSelectOption[] {
+export function withOption(
+  options: AdminSelectOption[],
+  value: string,
+): AdminSelectOption[] {
   if (value === "" || options.some((option) => option.value === value)) return options;
   return [{ value, label: value }, ...options];
 }
@@ -572,6 +576,25 @@ export function foreignKeyFields(admin: AdminModel): Record<string, string> {
   return out;
 }
 
+/** Columns that usually name a row, most telling first. */
+const LABEL_FIELDS: readonly string[] = ["name", "title", "email", "label", "reference"];
+
+/**
+ * Find the column that names the rows of a model, to list them in the order an
+ * operator looks them up in.
+ *
+ * @param admin - The **referenced** model's configuration.
+ * @returns The first column {@link foreignKeyLabel} reads, or `undefined` when the
+ *   label is the row's identity.
+ */
+export function foreignKeyLabelField(admin: AdminModel): string | undefined {
+  const columns = adminColumns(admin.model);
+  return [...admin.searchFields, ...LABEL_FIELDS].find((field) => {
+    const column = Object.hasOwn(columns, field) ? columns[field] : undefined;
+    return column !== undefined && isSearchableColumn(column);
+  });
+}
+
 /**
  * Build a human label for a referenced row — the analog of Django's `__str__`.
  *
@@ -588,7 +611,7 @@ export function foreignKeyLabel(admin: AdminModel, row: Record<string, unknown>)
     const value = row[field];
     if (typeof value === "string" && value !== "") return value;
   }
-  for (const field of ["name", "title", "email", "label", "reference"]) {
+  for (const field of LABEL_FIELDS) {
     const value = row[field];
     if (typeof value === "string" && value !== "") return value;
   }

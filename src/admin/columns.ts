@@ -30,6 +30,8 @@ export type AdminWidget =
 export interface AdminSelectOption {
   value: string;
   label: string;
+  /** Shown, and not to be chosen: a note about the options rather than one of them. */
+  disabled?: boolean;
 }
 
 /** The widget a column maps to, plus the attributes that render it. */
