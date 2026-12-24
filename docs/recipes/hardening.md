@@ -299,6 +299,7 @@ O rótulo `route` nunca leva valores vindos do cliente, então a cardinalidade f
 | --- | --- |
 | `router.get("/:id")` montado em `/users` | `/users/:id` |
 | um middleware montado em `/static` | `/static` |
+| `router.get("/info")` montado numa expressão regular | `/(regex)/info` |
 | ninguém (404) | `(unmatched)` |
 
 Registre o middleware no app, antes dos routers.

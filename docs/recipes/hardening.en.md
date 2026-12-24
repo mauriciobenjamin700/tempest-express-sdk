@@ -300,6 +300,7 @@ the routes you wrote:
 | --- | --- |
 | `router.get("/:id")` mounted at `/users` | `/users/:id` |
 | a middleware mounted at `/static` | `/static` |
+| `router.get("/info")` mounted on a regular expression | `/(regex)/info` |
 | nobody (404) | `(unmatched)` |
 
 Register the middleware on the app, before the routers.

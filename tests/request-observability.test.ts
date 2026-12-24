@@ -5,7 +5,7 @@ import {
   prometheusMiddleware,
   requestTracingMiddleware,
 } from "@/index";
-import { type Express, Router } from "express";
+import express, { type Express, Router } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Client, serve } from "./support/auth";
 
@@ -41,8 +41,9 @@ const series = (): Record<string, number> =>
 
 /** GET every path, one after the other. */
 async function get(...paths: string[]): Promise<void> {
+  const expected = records.length + paths.length;
   for (const path of paths) await client.call("GET", path);
-  await vi.waitFor(() => expect(records).toHaveLength(paths.length));
+  await vi.waitFor(() => expect(records).toHaveLength(expected));
 }
 
 beforeEach(() => {
@@ -121,6 +122,74 @@ describe("the route of a request", () => {
     await get("/wp-admin", "/.env", "/files/nope", "/files/a.txt");
     expect(series()).toEqual({ "(unmatched)": 3, "/files": 1 });
     expect(records[0]).toMatchObject({ path: "/wp-admin", route: "(unmatched)" });
+  });
+
+  it("never takes the text a regular expression matched", async () => {
+    const files = (options = {}): Router => {
+      const inner = Router(options);
+      inner.get("/info", (_req, res) => {
+        res.json({});
+      });
+      return inner;
+    };
+    const tenant = Router({ mergeParams: true });
+    tenant.use(/^\/docs\/[^/]+(?=\/)/, files({ mergeParams: true }));
+    tenant.use("/plain/:doc", files({ mergeParams: true }));
+    await start((app) => {
+      app.use("/:any", (_req, _res, next) => next());
+      app.use(/^\/files\/[^/]+/, files());
+      app.use(/^\/(?<kind>img|css)-\w+/, files());
+      app.use(["/both/:a", /^\/either\/\w+/], files());
+      app.use("/t/:tenant", tenant);
+      app.get(/^\/r\/\w+$/, (_req, res) => {
+        res.json({});
+      });
+    });
+    await get("/files/a/info", "/files/b/info", "/img-1/info", "/css-2/info");
+    await get("/both/1/info", "/either/1/info", "/r/1", "/r/2");
+    await get("/t/a/docs/x/info", "/t/b/docs/y/info", "/t/docs/plain/docs/info");
+    expect(series()).toEqual({
+      "/(regex)/info": 5,
+      "/both/:a/info": 1,
+      "/^\\\\/r\\\\/\\\\w+$/": 2,
+      "/t/:tenant/(regex)/info": 2,
+      "/t/:tenant/plain/:doc/info": 1,
+    });
+  });
+
+  it("names the mounts it was itself registered under", async () => {
+    const prometheus = prometheusMiddleware();
+    metrics = prometheus.metrics;
+    const inner = Router();
+    inner.use(prometheus.middleware);
+    for (const path of ["/", "/:id"]) {
+      inner.get(path, (_req, res) => {
+        res.json({});
+      });
+    }
+    const nested = express();
+    nested.use(inner);
+    const app = express();
+    app.use("/Api/:tenant", Router().use("/users", inner));
+    app.use("/sub/:name", nested);
+    app.use(/^\/x\/\w+/, inner);
+    client = await serve(app);
+    const paths = [
+      "/api/a/users/1",
+      "/api/b/users/",
+      "/api/c/users",
+      "/sub/s/1",
+      "/x/a/1",
+    ];
+    for (const path of paths) await client.call("GET", path);
+    await vi.waitFor(() =>
+      expect(series()).toEqual({
+        "/api/:tenant/users/:id": 1,
+        "/api/:tenant/users": 2,
+        "/sub/:name/:id": 1,
+        "/(regex)/:id": 1,
+      }),
+    );
   });
 
   it("does not change what the application reads from the request", async () => {
