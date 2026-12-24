@@ -49,6 +49,7 @@ export {
   type JWTUtilsOptions,
   type JwtClaims,
   JWTUtils,
+  isAccessToken,
 } from "@/utils/jwt";
 export {
   AttemptThrottle,

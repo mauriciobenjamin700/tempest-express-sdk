@@ -16,6 +16,7 @@
 import { randomUUID } from "node:crypto";
 import { sendError } from "@/api/errors";
 import { type ClientIpOptions, getClientIp } from "@/utils/clientIp";
+import { isAccessToken } from "@/utils/jwt";
 import type { Request, RequestHandler } from "express";
 
 /** Outcome of a single rate-limit check. */
@@ -208,6 +209,20 @@ export function keyByHeader(
   };
 }
 
+/** Options for {@link keyByJwtClaim} and {@link keyByJwtSubject}. */
+export interface JwtKeyOptions {
+  /** Count tokenless traffic per IP (default), or all of it in one bucket. */
+  fallbackToIp?: boolean;
+  /** Single edge-set header to resolve the client IP from. */
+  trustedIpHeader?: string;
+  /**
+   * Values of the `type` claim accepted besides `"access"`. Give it what
+   * `makeJwtAuthMiddleware` gets; a token that would not authenticate counts as
+   * anonymous.
+   */
+  acceptTypes?: readonly string[];
+}
+
 /**
  * Build a key function that buckets by a claim in the bearer token, falling
  * back to the client IP for anonymous traffic.
@@ -215,7 +230,7 @@ export function keyByHeader(
 export function keyByJwtClaim(
   jwt: JwtDecoderLike,
   claim: string,
-  options: { scope?: string; fallbackToIp?: boolean; trustedIpHeader?: string } = {},
+  options: JwtKeyOptions & { scope?: string } = {},
 ): RateLimitKeyFunc {
   const label = options.scope ?? claim;
   const fallbackToIp = options.fallbackToIp ?? true;
@@ -225,7 +240,10 @@ export function keyByJwtClaim(
       try {
         const claims = await jwt.decode(token);
         const value = claims[claim];
-        if (value !== undefined && value !== null) return `${label}:${String(value)}`;
+        const counts = isAccessToken(claims, options.acceptTypes);
+        if (counts && value !== undefined && value !== null) {
+          return `${label}:${String(value)}`;
+        }
       } catch {
         // Invalid/expired token — treat as anonymous.
       }
@@ -238,7 +256,7 @@ export function keyByJwtClaim(
 /** Build a key function that buckets by the JWT `sub` claim (per-user). */
 export function keyByJwtSubject(
   jwt: JwtDecoderLike,
-  options: { fallbackToIp?: boolean; trustedIpHeader?: string } = {},
+  options: JwtKeyOptions = {},
 ): RateLimitKeyFunc {
   return keyByJwtClaim(jwt, "sub", { scope: "user", ...options });
 }

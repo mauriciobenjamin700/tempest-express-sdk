@@ -11,7 +11,9 @@ export {
   mfaChallengeSchema,
   type MfaCodeInput,
   mfaCodeSchema,
+  type MfaEnrollInput,
   mfaEnrollResponseSchema,
+  mfaEnrollSchema,
   type PasswordResetConfirmInput,
   passwordResetConfirmSchema,
   type PasswordResetRequestInput,
@@ -19,6 +21,8 @@ export {
   type RefreshInput,
   refreshSchema,
   type SignupInput,
+  type SignupResponse,
+  signupResponseSchema,
   signupSchema,
   type TokenPair,
   tokenPairSchema,
@@ -45,10 +49,12 @@ export {
   type ActivationStore,
 } from "@/auth/activation";
 export {
+  type IssuedPasswordReset,
   PasswordResetService,
   type PasswordResetServiceOptions,
   type PasswordResetStore,
 } from "@/auth/passwordReset";
+export type { TokenRecord } from "@/auth/singleUse";
 export {
   type JwtAuthOptions,
   bearerToken,
@@ -58,6 +64,7 @@ export {
 } from "@/auth/middleware";
 export {
   type AuthRouterOptions,
+  type PasswordResetRequested,
   makeAuthRouter,
 } from "@/auth/router";
 export {
