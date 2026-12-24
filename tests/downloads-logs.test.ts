@@ -13,7 +13,7 @@ import {
   sendFileDownload,
 } from "@/index";
 import express, { type Express } from "express";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 let server: Server | undefined;
 async function boot(app: Express): Promise<string> {
@@ -89,12 +89,11 @@ describe("configureFileLogging", () => {
       const logger = new JSONLogger("test");
       logger.info("hello");
       logger.error("boom", { http_500: true });
-      // Give the write streams a tick to flush.
-      await new Promise((r) => setTimeout(r, 20));
-
-      expect(readFileSync(join(dir, "info.log"), "utf8")).toContain("hello");
-      expect(readFileSync(join(dir, "error.log"), "utf8")).toContain("boom");
-      expect(readFileSync(join(dir, "500.log"), "utf8")).toContain("boom");
+      await vi.waitFor(() => {
+        expect(readFileSync(join(dir, "info.log"), "utf8")).toContain("hello");
+        expect(readFileSync(join(dir, "error.log"), "utf8")).toContain("boom");
+        expect(readFileSync(join(dir, "500.log"), "utf8")).toContain("boom");
+      });
     } finally {
       handle.close();
       rmSync(dir, { recursive: true, force: true });

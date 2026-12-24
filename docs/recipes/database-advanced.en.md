@@ -32,9 +32,11 @@ await repo.create({ total: "10.00" }); // tenant_id stamped (don't pass it)
 await repo.getById(otherTenantOrderId); // throws RecordNotFound across tenants
 ```
 
-Reads (`list`/`first`/`count`/`exists`/`getById`/`paginate`) filter by tenant;
-`create`/`createMany` stamp it; `update`/`delete` only touch the tenant's rows,
-and `update` never moves a row to another tenant. Custom field:
+Every read filters by tenant, `paginate`, `cursorPaginate` and `changesSince` included,
+whatever the filter, `or(...)` and `not(...)` too. Every insert is stamped with it.
+`update`, `delete` and `bulkUpsert` only touch the tenant's rows, and `update` never moves
+a row to another tenant. A model without the tenant column makes the constructor throw.
+Custom field:
 `new TenantScopedRepository<typeof M, "orgId">(M, session, id, "orgId")`.
 
 ---

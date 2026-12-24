@@ -9,6 +9,30 @@ to [SemVer](https://semver.org/).
     (0.2.0–0.11.0) lives in the repository's
     [`CHANGELOG.md`](https://github.com/mauriciobenjamin700/tempest-express-sdk/blob/main/CHANGELOG.md).
 
+## [0.34.0] — 2026-12-24
+
+### Security
+
+- **`TenantScopedRepository` let one tenant reach another's rows.** With a `tempest-db-js`
+  newer than 0.8, `cursorPaginate`, `changesSince`, `bulkUpsert`, `bulkInsertIgnore` and
+  `existsExcluding` ran without the tenant, and an `or(...)`, `and(...)` or `not(...)` filter
+  dropped it from every other method, `update` and `delete` included. The scope now goes
+  through the one hook every read and write of `tempest-db-js` passes through. **Any service
+  that uses this class should upgrade.**
+- **deps**: `nodemailer` accepts any version from 6.9. The range stopped at 6, and the fixes
+  for its known vulnerabilities are in 7 to 10.1.4, so `npm install nodemailer` settled on a
+  vulnerable version. Run it again after upgrading.
+
+### Changed
+
+- **deps**: the `tempest-db-js` peer floor moves to `>=0.10.0`, the first version whose bulk
+  writes respect the tenant.
+- **deps**: `amqplib` (from 0.10) and `web-push` (from 3.6) no longer have an upper bound.
+  Checked against real services with `amqplib` 0.10, 1 and 2, `web-push` 4 and `nodemailer`
+  6, 10 and 11.
+- **db**: `TenantScopedRepository` throws when the model has no tenant column, instead of
+  failing on the first query. Its filters accept `or`, `and` and `not`.
+
 ## [0.33.0] — 2026-12-24
 
 What an existing service needed to replace its own error handling and OpenAPI

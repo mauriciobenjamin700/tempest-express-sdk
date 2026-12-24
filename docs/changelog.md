@@ -9,6 +9,30 @@ Todas as mudanças relevantes deste projeto são documentadas aqui. O formato se
     (0.2.0–0.11.0) vive no [`CHANGELOG.md`](https://github.com/mauriciobenjamin700/tempest-express-sdk/blob/main/CHANGELOG.md)
     do repositório.
 
+## [0.34.0] — 2026-12-24
+
+### Segurança
+
+- **`TenantScopedRepository` deixava um cliente alcançar as linhas de outro.** Com um
+  `tempest-db-js` mais novo que a 0.8, `cursorPaginate`, `changesSince`, `bulkUpsert`,
+  `bulkInsertIgnore` e `existsExcluding` rodavam sem o tenant, e um filtro `or(...)`,
+  `and(...)` ou `not(...)` o descartava em todos os outros métodos, inclusive `update` e
+  `delete`. O escopo agora entra no único ponto por onde passam toda leitura e toda escrita do
+  `tempest-db-js`. **Todo serviço que usa essa classe deve atualizar.**
+- **deps**: `nodemailer` aceita qualquer versão a partir da 6.9. A faixa parava na 6, e as
+  correções das vulnerabilidades conhecidas estão da 7 à 10.1.4, então
+  `npm install nodemailer` parava numa versão vulnerável. Rode de novo depois de atualizar.
+
+### Alterado
+
+- **deps**: o piso do peer `tempest-db-js` sobe para `>=0.10.0`, a primeira versão em que as
+  escritas em lote respeitam o tenant.
+- **deps**: `amqplib` (a partir da 0.10) e `web-push` (a partir da 3.6) não têm mais limite
+  superior. Conferidos contra serviços reais com `amqplib` 0.10, 1 e 2, `web-push` 4 e
+  `nodemailer` 6, 10 e 11.
+- **db**: `TenantScopedRepository` lança quando o model não tem a coluna do tenant, em vez de
+  falhar na primeira consulta. Os filtros aceitam `or`, `and` e `not`.
+
 ## [0.33.0] — 2026-12-24
 
 O que um serviço existente precisava para trocar o tratamento de erro e o pós-processamento

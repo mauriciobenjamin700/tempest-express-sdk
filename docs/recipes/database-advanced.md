@@ -32,9 +32,10 @@ await repo.create({ total: "10.00" }); // tenant_id carimbado (não passe você)
 await repo.getById(otherTenantOrderId); // lança RecordNotFound entre tenants
 ```
 
-Reads (`list`/`first`/`count`/`exists`/`getById`/`paginate`) filtram pelo tenant;
-`create`/`createMany` carimbam o tenant; `update`/`delete` só atingem linhas do
-tenant, e `update` nunca move uma linha para outro tenant. Campo custom:
+Toda leitura filtra pelo tenant, inclusive `paginate`, `cursorPaginate` e `changesSince`,
+e com qualquer filtro, `or(...)` e `not(...)` também. Toda inserção carimba o tenant.
+`update`, `delete` e `bulkUpsert` só atingem linhas do tenant, e `update` nunca move uma
+linha para outro. Um model sem a coluna do tenant faz o construtor lançar. Campo custom:
 `new TenantScopedRepository<typeof M, "orgId">(M, session, id, "orgId")`.
 
 ---
