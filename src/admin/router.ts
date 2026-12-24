@@ -56,6 +56,13 @@ import {
   trendPercent,
 } from "@/admin/dashboard";
 import {
+  describeFailure,
+  describeRefusal,
+  driverReason,
+  failureRecord,
+  unlessUnreadable,
+} from "@/admin/databaseErrors";
+import {
   buildFormFields,
   foreignKeyFields,
   foreignKeyLabel,
@@ -183,19 +190,6 @@ const FORM_FIELD_LIMIT = 10_000;
  * fitting in the integer the database reads it as.
  */
 const LAST_PAGE = 1_000_000_000;
-
-/**
- * PostgreSQL's codes for a text that cannot be a value of the column's type: bad
- * syntax, a number out of range, a date that is not one or does not exist, and a
- * character the encoding does not have (a null byte).
- */
-const UNREADABLE_VALUE_CODES: ReadonlySet<unknown> = new Set([
-  "22P02",
-  "22003",
-  "22007",
-  "22008",
-  "22021",
-]);
 
 /**
  * The part of an uploaded file's name kept in its storage key. The name comes
@@ -1017,7 +1011,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
             rowCount: null,
           });
           render({
-            error: message,
+            error: driverReason(error),
             columns: [],
             rows: [],
             rowCount: null,
@@ -1288,7 +1282,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         await admin.repository(state.dbSession).create(data as never);
       } catch (error) {
         await uploads.discard();
-        rerender(describeWriteFailure(admin, error), 400);
+        rerender(refuseWrite(admin, error), 400);
         return;
       }
       res.redirect(`${prefix}/m/${admin.slug()}?ok=created`);
@@ -1384,12 +1378,9 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           logger.error("Admin action failed", {
             slug: admin.slug(),
             action: custom.name,
-            error: error instanceof Error ? error.message : String(error),
+            ...failureRecord(error),
           });
-          back(
-            `${custom.label} failed: ${error instanceof Error ? error.message : String(error)}`,
-            "error",
-          );
+          back(`${custom.label} failed: ${describeFailure(error)}`, "error");
           return;
         }
         if (result === null) {
@@ -1416,7 +1407,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           changed === 0 ? "warning" : "success",
         );
       } catch (error) {
-        back(summarizeWriteFailure(admin, error), "error");
+        back(refuseWrite(admin, error), "error");
       }
     }),
   );
@@ -1506,10 +1497,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           await repository.create(parsed.data as never);
           created += 1;
         } catch (error) {
-          rowErrors.push({
-            row: number,
-            message: error instanceof Error ? error.message : String(error),
-          });
+          rowErrors.push({ row: number, message: refuseWrite(admin, error) });
         }
       }
 
@@ -1709,7 +1697,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         }
       } catch (error) {
         await uploads.discard();
-        rerender(describeWriteFailure(admin, error), 400);
+        rerender(refuseWrite(admin, error), 400);
         return;
       }
       const saved: Record<string, unknown> = { ...row, ...data };
@@ -1816,7 +1804,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           stampActor(childAdmin, parsed.data, actorId, false);
           await childRepo.update(target as never, parsed.data as never);
         } catch (error) {
-          formError = describeWriteFailure(childAdmin, error);
+          formError = refuseWrite(childAdmin, error);
           failed.push({ key, stored, submission });
         }
       }
@@ -1831,7 +1819,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         try {
           await childRepo.create({ ...parsed.data, [inline.fkField]: parentId } as never);
         } catch (error) {
-          formError = describeWriteFailure(childAdmin, error);
+          formError = refuseWrite(childAdmin, error);
           failed.push({ key, stored: null, submission });
         }
       }
@@ -1882,7 +1870,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           return;
         }
       } catch (error) {
-        const flash = summarizeWriteFailure(admin, error);
+        const flash = refuseWrite(admin, error);
         res.redirect(
           `${rowUrl(admin, identity)}?${buildQuery({ flash, level: "error" })}`,
         );
@@ -2921,7 +2909,7 @@ function bulkActionsFor(admin: AdminModel): BulkActionOption[] {
 }
 
 /**
- * Turn a rejected write into a message the operator can act on.
+ * Record a rejected write in the server log and explain it to the operator.
  *
  * A database that refuses a row — a unique index, a foreign key, a `NOT NULL` —
  * is a user error, not a server fault, so it comes back through the form with a
@@ -2929,22 +2917,11 @@ function bulkActionsFor(admin: AdminModel): BulkActionOption[] {
  *
  * @param admin - The model configuration whose write failed.
  * @param error - The thrown value.
- * @returns A human-readable message.
+ * @returns One line for a form or a banner.
  */
-function describeWriteFailure(admin: AdminModel, error: unknown): string {
-  const detail = error instanceof Error ? error.message : String(error);
-  return `The database refused this ${admin.verboseName().toLowerCase()}: ${detail}`;
-}
-
-/**
- * Shorten a rejected write to one line, for a banner carried in a URL.
- *
- * @param admin - The model configuration whose write failed.
- * @param error - The thrown value.
- * @returns The first line of {@link describeWriteFailure}, without the statement.
- */
-function summarizeWriteFailure(admin: AdminModel, error: unknown): string {
-  return describeWriteFailure(admin, error).split("\n")[0] as string;
+function refuseWrite(admin: AdminModel, error: unknown): string {
+  logger.warning("Admin write refused", { slug: admin.slug(), ...failureRecord(error) });
+  return describeRefusal(admin.verboseName().toLowerCase(), error);
 }
 
 /**
@@ -2960,30 +2937,4 @@ function canSortBy(admin: AdminModel, field: string): boolean {
   const column = Object.hasOwn(columns, field) ? columns[field] : undefined;
   if (column === undefined || !isSortableColumn(column)) return false;
   return !NEVER_LISTED.includes(field) || admin.listDisplayNames().includes(field);
-}
-
-/**
- * Run a lookup whose value came from a URL, reading "that is not a value of this
- * column" as "no row has it".
- *
- * PostgreSQL refuses to compare a `uuid` with `nope`, where SQLite just finds
- * nothing. The page is the same in both: a wrong address is a `404` and a filter
- * that cannot match lists no rows.
- *
- * @param query - The running query.
- * @param nothing - What finding nothing looks like.
- * @returns The query's result, or `nothing`.
- * @throws Whatever the query threw for any other reason.
- */
-async function unlessUnreadable<T, N>(query: Promise<T>, nothing: N): Promise<T | N> {
-  try {
-    return await query;
-  } catch (error) {
-    let cause: unknown = error;
-    while (cause instanceof Error) {
-      if (UNREADABLE_VALUE_CODES.has((cause as { code?: unknown }).code)) return nothing;
-      cause = cause.cause;
-    }
-    throw error;
-  }
 }

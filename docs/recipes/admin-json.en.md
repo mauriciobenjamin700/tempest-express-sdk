@@ -93,6 +93,14 @@ invalid payload → **422**.
 `remove` do not say whether the record was there, and a delete that deleted
 nothing must not answer that it worked.
 
+!!! info "What the database refuses is not a 500"
+    A record that clashes with another one (unique, foreign key) answers **409**,
+    and one that is wrong by itself (`NOT NULL`, `CHECK`, a text too long, a value of
+    another type) answers **422**. The `detail` carries the driver's reason, with the
+    constraint and the column when it names them, and never the SQL or its
+    parameters: those go to the server log. An id that is not a value of the key's
+    type, such as `abc` for a `uuid`, is a **404**.
+
 ## Recap
 
 Register resources (callbacks over your services), mount a guarded router, and

@@ -92,6 +92,14 @@ payload inválido → **422**.
 não dizem se o registro existia, e uma exclusão que não excluiu nada não pode
 responder que deu certo.
 
+!!! info "O que o banco recusa não é 500"
+    Registro que colide com outro (unique, chave estrangeira) responde **409**, e o
+    que está errado por si só (`NOT NULL`, `CHECK`, texto longo demais, valor de
+    outro tipo) responde **422**. O `detail` traz o motivo do driver, com a
+    constraint e a coluna quando ele informa, e nunca o SQL nem os parâmetros: esses
+    vão para o log do servidor. Id que não é valor do tipo da chave, como `abc` para
+    um `uuid`, é **404**.
+
 ## Recapitulando
 
 Registre recursos (callbacks sobre seus services), monte um router guardado, e

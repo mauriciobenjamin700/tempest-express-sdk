@@ -204,6 +204,17 @@ const app = await createApp({
     that is no longer there is a `404`, and a bulk action reports the rows it
     really changed.
 
+!!! info "What the operator reads when the database refuses"
+    The driver's reason, in one line: `The database refused this order: duplicate
+    key value violates unique constraint "order_reference_key" (reference)`. It
+    names the constraint and the column when the driver does, and never the SQL or
+    its parameters, on the forms, the banners, the inlines and the import report.
+    The full error, statement included, goes to the server log as `Admin write
+    refused`.
+
+    An error your own code throws from a hook or a repository is shown with your
+    words: `throw new ConflictException({ message: "Reference already in use" })`.
+
 !!! info "What a save writes"
     - **Only what changed.** A field that comes back the way it was rendered is
       left out of the update. Saving an untouched form writes nothing, and a

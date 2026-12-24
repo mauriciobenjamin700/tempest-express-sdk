@@ -16,10 +16,14 @@
  * Pass a `guard` middleware (e.g. JWT + `requireRoles("admin")`) to protect it.
  */
 
+import { databaseRefusal, failureRecord, unlessUnreadable } from "@/admin/databaseErrors";
 import type { AdminJsonResource, AdminJsonSite } from "@/admin/json/site";
+import { JSONLogger } from "@/core";
 import { AppException } from "@/exceptions/base";
 import { NotFoundException } from "@/exceptions/http";
 import { type RequestHandler, type Router, Router as createRouter } from "express";
+
+const logger = new JSONLogger("tempest_express_sdk.admin.json");
 
 const PAGINATION_KEYS = new Set(["page", "pageSize"]);
 
@@ -59,9 +63,35 @@ function requireResource(site: AdminJsonSite, name: string): AdminJsonResource {
  * @throws {NotFoundException} When the resource has no such record.
  */
 async function requireRecord(resource: AdminJsonResource, id: string): Promise<unknown> {
-  const record = await resource.get(id);
+  const record = await unlessUnreadable(resource.get(id), null);
   if (record === null) throw new NotFoundException({ message: "Record not found" });
   return record;
+}
+
+/**
+ * Wait for a write, turning the database's refusal of the record into an answer.
+ *
+ * A duplicate or a missing reference is the client's mistake, not the server's, so
+ * it is a `409` or a `422` with the reason instead of a `500`. The statement stays
+ * in the server log.
+ *
+ * @param resource - The resource being written.
+ * @param write - The running write.
+ * @returns What the write returned.
+ * @throws {AppException} When the database refused the record.
+ */
+async function writing<T>(resource: AdminJsonResource, write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    const refusal = databaseRefusal(error);
+    if (refusal === null) throw error;
+    logger.warning("Admin write refused", {
+      resource: resource.name,
+      ...failureRecord(error),
+    });
+    throw refusal;
+  }
 }
 
 /**
@@ -122,7 +152,7 @@ export function makeAdminJsonRouter(
     const resource = requireResource(site, req.params.resource);
     if (!resource.create) throw methodNotAllowed("create");
     const data = resource.createSchema ? resource.createSchema.parse(req.body) : req.body;
-    res.status(201).json(await resource.create(data));
+    res.status(201).json(await writing(resource, resource.create(data)));
   });
 
   router.patch(`${prefix}/:resource/:id`, async (req, res) => {
@@ -130,14 +160,14 @@ export function makeAdminJsonRouter(
     if (!resource.update) throw methodNotAllowed("update");
     const data = resource.updateSchema ? resource.updateSchema.parse(req.body) : req.body;
     await requireRecord(resource, req.params.id);
-    res.json(await resource.update(req.params.id, data));
+    res.json(await writing(resource, resource.update(req.params.id, data)));
   });
 
   router.delete(`${prefix}/:resource/:id`, async (req, res) => {
     const resource = requireResource(site, req.params.resource);
     if (!resource.remove) throw methodNotAllowed("remove");
     await requireRecord(resource, req.params.id);
-    await resource.remove(req.params.id);
+    await writing(resource, resource.remove(req.params.id));
     res.status(204).end();
   });
 

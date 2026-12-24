@@ -205,6 +205,17 @@ const app = await createApp({
     que não existe mais é `404`, e a ação em massa informa quantas linhas de fato
     mudou.
 
+!!! info "O que o operador lê quando o banco recusa"
+    O motivo do driver, em uma linha: `The database refused this order: duplicate
+    key value violates unique constraint "order_reference_key" (reference)`. Ele
+    traz o nome da constraint e da coluna quando o driver informa, e nunca o SQL
+    nem os parâmetros, nos formulários, nos avisos, nos inlines e no relatório do
+    import. O erro completo, com o statement, vai para o log do servidor como
+    `Admin write refused`.
+
+    Erro que o seu código lança num hook ou num repository aparece com as suas
+    palavras: `throw new ConflictException({ message: "Referência já em uso" })`.
+
 !!! info "O que um save grava"
     - **Só o que mudou.** Campo que volta do jeito que foi mostrado fica fora do
       update. Salvar um formulário sem mexer não grava nada, e um controle que
