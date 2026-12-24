@@ -73,19 +73,40 @@ import { SSEBroker, sseResponse } from "tempest-express-sdk";
 
 const broker = new SSEBroker();
 
-app.get("/api/feed", (req, res) => {
-  const stream = broker.register("feed");
-  req.on("close", () => broker.unregister("feed", stream));
-  void sseResponse(req, res, stream);
+app.get("/api/feed", async (req, res) => {
+  await sseResponse(req, res, broker.register("feed"));
 });
 
 // Publish to every subscriber of the channel:
 broker.publish("feed", { price: 42 }, "tick");
 ```
 
+When the client disconnects, `sseResponse` closes the stream and the stream leaves the
+broker. There is nothing to clean up.
+
+To run something at that moment, use `stream.onClose(...)`:
+
+```ts hl_lines="3"
+app.get("/api/feed", async (req, res) => {
+  const stream = broker.register("feed");
+  stream.onClose(() => console.log("one reader less"));
+  await sseResponse(req, res, stream);
+});
+```
+
+!!! warning "Do not listen to the request"
+    `req` emits `close` as soon as its body was read. In a `POST`, that is before the
+    first event, and the stream would end empty.
+
 !!! tip "Heartbeat"
     `EventStream` sends a periodic `: ping` comment (15s by default) to keep the
-    connection alive. Configure with `new SSEBroker({ heartbeatSeconds })`.
+    connection alive. Configure with `new SSEBroker({ heartbeatSeconds })`; `null` or `0`
+    turns it off.
+
+!!! info "A client that stops reading"
+    Events are sent at the pace the client reads. One that leaves more than 4 MiB unread
+    is dropped, so it cannot exhaust the server memory, and the browser reconnects by
+    itself. Change the limit with `new SSEBroker({ maxBufferedBytes })`.
 
 ## Multi-replica with Redis
 
@@ -106,9 +127,7 @@ await sub.connect();
 const broker = new RedisSSEBroker(pub, sub);
 
 app.get("/api/feed", async (req, res) => {
-  const stream = await broker.register("feed");
-  req.on("close", () => void broker.unregister("feed", stream));
-  void sseResponse(req, res, stream);
+  await sseResponse(req, res, await broker.register("feed"));
 });
 
 await broker.publish("feed", { price: 42 }, "tick"); // reaches every replica
