@@ -91,8 +91,9 @@ import { WebPushDispatcher, WebPushGoneError } from "tempest-express-sdk";
 
 const push = new WebPushDispatcher({
   subject: "mailto:admin@exemplo.com",
-  publicKey: process.env.VAPID_PUBLIC!,
-  privateKey: process.env.VAPID_PRIVATE!,
+  publicKey: settings.VAPID_PUBLIC_KEY,
+  privateKey: settings.VAPID_PRIVATE_KEY,
+  ttlSeconds: settings.WEBPUSH_DEFAULT_TTL_SECONDS,
 });
 
 try {
@@ -100,6 +101,16 @@ try {
 } catch (err) {
   if (err instanceof WebPushGoneError) await removeSubscription(subscription);
 }
+```
+
+O `settings` vem do [`webPushSettingsShape`](settings.md).
+
+`ttlSeconds` é quanto tempo o serviço de push guarda a notificação para um aparelho que está
+offline: um dia em `WEBPUSH_DEFAULT_TTL_SECONDS`, ou quatro semanas se você não passar a
+opção. Para uma notificação que vence antes, diga na hora de enviar:
+
+```ts
+await push.send(subscription, { title: "Seu código: 123456" }, { ttlSeconds: 300 });
 ```
 
 ## Email

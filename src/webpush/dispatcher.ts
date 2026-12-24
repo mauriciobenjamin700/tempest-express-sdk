@@ -35,6 +35,17 @@ export interface WebPushDispatcherOptions {
   privateKey: string;
   /** VAPID subject (`mailto:` or site URL). */
   subject: string;
+  /**
+   * How long, in seconds, the push service keeps a notification for a device that is
+   * offline. `0` delivers it now or never. Default: the four weeks of `web-push`.
+   */
+  ttlSeconds?: number;
+}
+
+/** Options for one {@link WebPushDispatcher.send}. */
+export interface WebPushSendOptions {
+  /** Overrides {@link WebPushDispatcherOptions.ttlSeconds} for this notification. */
+  ttlSeconds?: number;
 }
 
 type WebPushModule = typeof import("web-push");
@@ -58,7 +69,7 @@ async function loadWebPush(): Promise<WebPushModule> {
 /** Sends Web Push notifications with configured VAPID details. */
 export class WebPushDispatcher {
   /**
-   * @param options - VAPID keys and subject.
+   * @param options - VAPID keys, subject and default time to live.
    */
   constructor(private readonly options: WebPushDispatcherOptions) {}
 
@@ -67,18 +78,26 @@ export class WebPushDispatcher {
    *
    * @param subscription - The browser push subscription.
    * @param payload - The notification payload.
+   * @param options - What to change for this notification only.
    * @throws {WebPushGoneError} When the subscription is expired (410/404).
    * @throws {WebPushError} On any other delivery failure.
    */
-  async send(subscription: WebPushSubscription, payload: WebPushPayload): Promise<void> {
+  async send(
+    subscription: WebPushSubscription,
+    payload: WebPushPayload,
+    options: WebPushSendOptions = {},
+  ): Promise<void> {
     const webpush = await loadWebPush();
+    const ttlSeconds = options.ttlSeconds ?? this.options.ttlSeconds;
     webpush.setVapidDetails(
       this.options.subject,
       this.options.publicKey,
       this.options.privateKey,
     );
     try {
-      await webpush.sendNotification(subscription, JSON.stringify(payload));
+      await webpush.sendNotification(subscription, JSON.stringify(payload), {
+        ...(ttlSeconds !== undefined && { TTL: ttlSeconds }),
+      });
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;
       if (status === 404 || status === 410) throw new WebPushGoneError(status);
