@@ -14,6 +14,7 @@ export {
   type LogSink,
   addLogSink,
   configureLogging,
+  serializeLogRecord,
 } from "@/core/logging";
 export {
   type Enum,
