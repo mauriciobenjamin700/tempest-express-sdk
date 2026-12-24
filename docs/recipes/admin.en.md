@@ -368,6 +368,15 @@ The CSV follows RFC 4180 (doubled quotes, a field quoted when it carries a
 comma, quote or newline) and the JSON is an array of column→value objects.
 `Date` becomes ISO, `bigint` a decimal string, binary base64.
 
+!!! info "A text that looks like a formula leaves with an apostrophe"
+    A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@`, so whoever
+    can write a name into the table could run a formula on the machine of the
+    operator who opens the file. In the CSV, a text that starts with one of those
+    characters, a tab or a carriage return gets a `'` in front, which is how a
+    spreadsheet marks a cell as text. Numeric columns are left alone, and the JSON
+    has the value as stored. The admin's import removes the `'` again; a script of
+    yours that reads the CSV has to do the same, or read the JSON.
+
 !!! danger "The cap is there for a reason"
     An export is a full table scan streamed to a browser.
     `makeAdminRouter(site, { exportMaxRows: 5000 })` bounds how many rows leave
@@ -612,8 +621,8 @@ site.register(new AdminModel({ model: OrderModel, canImport: true }));
 The file is UTF-8 with a header row; unknown columns are ignored and the
 recognised ones are the same the form edits. Every row goes through the same
 coercion and validation as the form, and the ones that fail come back in a table
-with the **spreadsheet row number** (starting at 2, since row 1 is the header)
-and the reason. The ones that pass are created — a partial import is a normal
+with the **spreadsheet row number** (starting at 2, since row 1 is the header,
+and counting blank rows, which are skipped) and the reason. The ones that pass are created — a partial import is a normal
 outcome, not an error.
 
 A file says nothing about a column it does not have, so that column keeps its
@@ -621,8 +630,12 @@ default. A blank cell is `NULL`, or the default in a column that cannot be
 `NULL`. In a boolean column, `true`/`yes`/`on`/`1` and `false`/`no`/`off`/`0` are
 read, in any case; another word is an error on that row, not "no".
 
+A CSV exported by the admin imports back into the same values, including the texts
+the export protected with a `'`.
+
 !!! tip "The parser follows RFC 4180"
-    A quoted field may contain commas, newlines and doubled quotes, and the BOM
+    A quoted field may contain commas, newlines and doubled quotes, a quote that is
+    never closed is an error naming the row where it opened, and the BOM
     Excel writes is stripped — without that the first column name would never
     match. An import that mangles exactly the rows someone took the trouble to
     quote is worse than no import.

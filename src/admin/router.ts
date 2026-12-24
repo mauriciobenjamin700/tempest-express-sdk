@@ -47,6 +47,7 @@ import {
   isSortableColumn,
 } from "@/admin/columns";
 import { type AdminModel, NEVER_LISTED } from "@/admin/config";
+import { type CsvRow, readCsv, toCsv, toJson, unguardRow } from "@/admin/csv";
 import {
   type CardData,
   type MetricCard,
@@ -1303,8 +1304,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         1,
         exportMaxRows,
       );
-      const columns = admin.listDisplayNames();
-      const payload = format === "csv" ? toCsv(columns, rows) : toJson(columns, rows);
+      const payload = format === "csv" ? toCsv(admin, rows) : toJson(admin, rows);
       res
         .status(200)
         .type(format === "csv" ? "text/csv; charset=utf-8" : "application/json")
@@ -1456,9 +1456,9 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return;
       }
 
-      let rows: Record<string, string>[];
+      let rows: CsvRow[];
       try {
-        rows = parseCsv(file.data.toString("utf8"));
+        rows = readCsv(file.data.toString("utf8"));
       } catch (error) {
         const message =
           error instanceof Error
@@ -1473,12 +1473,15 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       const rowErrors: { row: number; message: string }[] = [];
       let created = 0;
 
-      for (const [index, row] of rows.entries()) {
-        const parsed = parseFormBody(admin, row, { uploadsAsText: true, imported: true });
+      for (const { number, values } of rows) {
+        const parsed = parseFormBody(admin, unguardRow(admin, values), {
+          uploadsAsText: true,
+          imported: true,
+        });
         const failures = Object.entries(parsed.errors);
         if (failures.length > 0) {
           rowErrors.push({
-            row: index + 2,
+            row: number,
             message: failures.map(([field, error]) => `${field}: ${error}`).join("; "),
           });
           continue;
@@ -1489,7 +1492,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           created += 1;
         } catch (error) {
           rowErrors.push({
-            row: index + 2,
+            row: number,
             message: error instanceof Error ? error.message : String(error),
           });
         }
@@ -2893,133 +2896,6 @@ function bulkActionsFor(admin: AdminModel): BulkActionOption[] {
     });
   }
   return actions;
-}
-
-/**
- * Parse a CSV document into one record per row, keyed by the header.
- *
- * Implements RFC 4180 quoting rather than splitting on commas: a quoted field
- * may contain commas, newlines and doubled quotes, and an import that mangles
- * those silently corrupts exactly the rows a human took the trouble to quote.
- * The leading UTF-8 BOM Excel writes is stripped, because otherwise the first
- * header name never matches a column.
- *
- * @param text - The CSV document.
- * @returns One record per data row; `[]` when the file has only a header.
- * @throws Error When the document has no header row.
- */
-export function parseCsv(text: string): Record<string, string>[] {
-  const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-
-  for (let index = 0; index < source.length; index += 1) {
-    const char = source[index];
-    if (quoted) {
-      if (char === '"') {
-        if (source[index + 1] === '"') {
-          field += '"';
-          index += 1;
-        } else {
-          quoted = false;
-        }
-      } else {
-        field += char;
-      }
-      continue;
-    }
-    if (char === '"') {
-      quoted = true;
-    } else if (char === ",") {
-      row.push(field);
-      field = "";
-    } else if (char === "\n" || char === "\r") {
-      if (char === "\r" && source[index + 1] === "\n") index += 1;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else {
-      field += char;
-    }
-  }
-  if (field !== "" || row.length > 0) {
-    row.push(field);
-    rows.push(row);
-  }
-
-  const header = rows.shift();
-  if (header === undefined || header.length === 0) {
-    throw new Error("The file has no header row.");
-  }
-  const keys = header.map((name) => name.trim());
-
-  return rows
-    .filter((entry) => entry.some((value) => value.trim() !== ""))
-    .map((entry) =>
-      Object.fromEntries(keys.map((key, position) => [key, entry[position] ?? ""])),
-    );
-}
-
-/**
- * Render one exported value into something CSV and JSON can both carry.
- *
- * @param value - The stored value.
- * @returns An ISO string for dates, a decimal string for `bigint`, base64 for
- *   binary, and the value unchanged otherwise.
- */
-function exportValue(value: unknown): unknown {
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === "bigint") return value.toString();
-  if (value instanceof Uint8Array) return Buffer.from(value).toString("base64");
-  return value;
-}
-
-/**
- * Quote one CSV field per RFC 4180.
- *
- * @param value - The already-exported value.
- * @returns The field text, quoted when it carries a comma, quote or newline.
- */
-function csvField(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  const text = typeof value === "object" ? JSON.stringify(value) : String(value);
-  if (/[",\r\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-  return text;
-}
-
-/**
- * Serialize rows to a CSV document with a header row.
- *
- * @param columns - Column keys, in header and value order.
- * @param rows - The rows to serialize.
- * @returns The CSV text, CRLF-delimited as the format specifies.
- */
-function toCsv(columns: string[], rows: Record<string, unknown>[]): string {
-  const lines = [columns.map(csvField).join(",")];
-  for (const row of rows) {
-    lines.push(columns.map((column) => csvField(exportValue(row[column]))).join(","));
-  }
-  return `${lines.join("\r\n")}\r\n`;
-}
-
-/**
- * Serialize rows to a JSON array of column→value objects.
- *
- * @param columns - Column keys to include.
- * @param rows - The rows to serialize.
- * @returns The JSON text.
- */
-function toJson(columns: string[], rows: Record<string, unknown>[]): string {
-  return JSON.stringify(
-    rows.map((row) =>
-      Object.fromEntries(columns.map((column) => [column, exportValue(row[column])])),
-    ),
-    null,
-    2,
-  );
 }
 
 /**

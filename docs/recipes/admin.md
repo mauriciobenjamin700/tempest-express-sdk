@@ -368,6 +368,15 @@ O CSV segue RFC 4180 (aspas duplicadas, campo entre aspas quando tem vírgula,
 aspas ou quebra de linha) e o JSON é um array de objetos coluna→valor. `Date`
 vira ISO, `bigint` vira string decimal, binário vira base64.
 
+!!! info "Texto com cara de fórmula sai com um apóstrofo"
+    A planilha executa a célula que começa com `=`, `+`, `-` ou `@`, então quem
+    consegue gravar um nome na tabela conseguiria rodar uma fórmula na máquina do
+    operador que abre o arquivo. No CSV, o texto que começa com um desses
+    caracteres, com tab ou com retorno de carro ganha um `'` na frente, que é como
+    a planilha marca a célula como texto. Coluna numérica não muda, e o JSON traz
+    o valor como está gravado. O import do admin remove o `'` de volta; um script
+    seu que leia o CSV precisa fazer o mesmo, ou ler o JSON.
+
 !!! danger "O teto existe por um motivo"
     Export é varredura de tabela inteira transmitida para um navegador.
     `makeAdminRouter(site, { exportMaxRows: 5000 })` limita quantas linhas saem
@@ -610,16 +619,20 @@ site.register(new AdminModel({ model: OrderModel, canImport: true }));
 O arquivo é UTF-8 com header; colunas desconhecidas são ignoradas e as
 reconhecidas são as mesmas que o formulário edita. Cada linha passa pela mesma
 coerção e validação do formulário, e as que falham voltam numa tabela com o
-**número da linha da planilha** (começa em 2, porque a linha 1 é o header) e o
-motivo. As que passam são criadas — import parcial é resultado normal, não erro.
+**número da linha da planilha** (começa em 2, porque a linha 1 é o header, e
+conta as linhas em branco, que são puladas) e o motivo. As que passam são criadas — import parcial é resultado normal, não erro.
 
 Um arquivo não diz nada sobre a coluna que ele não tem, então ela fica com o
 default. Célula vazia é `NULL`, ou o default na coluna que não aceita `NULL`. Em
 coluna booleana valem `true`/`yes`/`on`/`1` e `false`/`no`/`off`/`0`, em
 maiúsculas ou minúsculas; outra palavra é erro naquela linha, não "não".
 
+Um CSV exportado pelo admin volta no import com os mesmos valores, inclusive os
+textos que o export protegeu com um `'`.
+
 !!! tip "O parser respeita a RFC 4180"
-    Campo entre aspas pode conter vírgula, quebra de linha e aspas duplicadas, e
+    Campo entre aspas pode conter vírgula, quebra de linha e aspas duplicadas, uma
+    aspa que nunca fecha é erro com o número da linha em que ela abriu, e
     o BOM que o Excel escreve é removido — sem isso o primeiro nome de coluna
     nunca casaria. Import que estraga justamente as linhas que alguém teve o
     trabalho de escapar é pior que import nenhum.

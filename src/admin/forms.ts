@@ -120,6 +120,24 @@ export interface BuildFormFieldsOptions {
 }
 
 /**
+ * Serialize a stored value as JSON.
+ *
+ * A 64-bit integer becomes a decimal string, the way it is written everywhere
+ * else here. `JSON.stringify` throws on one, and an array column may hold them.
+ *
+ * @param value - The value.
+ * @param indent - Spaces per level. Omitted writes a single line.
+ * @returns The JSON text.
+ */
+export function stringifyJson(value: unknown, indent?: number): string {
+  return JSON.stringify(
+    value,
+    (_key, item: unknown) => (typeof item === "bigint" ? item.toString() : item),
+    indent,
+  );
+}
+
+/**
  * Render a stored value into the string a control pre-fills with.
  *
  * Moments are shown in UTC, which is also how {@link parseFormBody} reads them
@@ -133,7 +151,7 @@ export interface BuildFormFieldsOptions {
  */
 export function formatFieldValue(widget: AdminWidget, value: unknown): string {
   if (value === null || value === undefined) return "";
-  if (widget === "json") return JSON.stringify(value, null, 2);
+  if (widget === "json") return stringifyJson(value, 2);
   if (value instanceof Uint8Array) return Buffer.from(value).toString("base64");
   if (widget === "time" && typeof value === "string") return value.slice(0, 8);
   if (widget === "datetime" || widget === "date" || value instanceof Date) {
@@ -532,7 +550,7 @@ export function formatCellValue(value: unknown): string {
     return value.toISOString().replace("T", " ").slice(0, 19);
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "object") return JSON.stringify(value);
+  if (typeof value === "object") return stringifyJson(value);
   return String(value);
 }
 
