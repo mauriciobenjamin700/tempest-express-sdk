@@ -213,13 +213,14 @@ describe("a WhatsApp gateway that dies without closing", () => {
 
   const subscribe = async (
     options: { pingIntervalMs?: number } = { pingIntervalMs: 20 },
+    onMessage: (message: InboundMessage) => void = () => {},
   ): Promise<void> => {
     stop = await new WhatsAppProvider({
       baseUrl: `http://127.0.0.1:${gateway.port}`,
       apiKey: "k",
       reconnectDelayMs: 10,
       ...options,
-    }).onMessage(() => {});
+    }).onMessage(onMessage);
   };
 
   beforeEach(async () => {
@@ -234,13 +235,30 @@ describe("a WhatsApp gateway that dies without closing", () => {
   });
 
   it("is noticed, and the subscription restored", async () => {
-    await subscribe();
-    await vi.waitFor(() => expect(gateway.pings).toBeGreaterThan(3));
+    const checks: (() => void)[] = [];
+    const idle = setTimeout(() => {}, 0);
+    vi.spyOn(globalThis, "setInterval").mockImplementation(((check: () => void) => {
+      checks.push(check);
+      return idle;
+    }) as unknown as typeof setInterval);
+    const received: string[] = [];
+    await subscribe({ pingIntervalMs: 30_000 }, ({ messageId }) => {
+      received.push(messageId);
+    });
+
+    for (const turn of [1, 2, 3]) {
+      checks[0]?.();
+      await vi.waitFor(() => expect(gateway.pings).toBe(turn));
+      gateway.message(`m${turn}`);
+      await vi.waitFor(() => expect(received).toHaveLength(turn));
+    }
     expect(gateway.sockets).toHaveLength(1);
     expect(problems()).toEqual([]);
+
     gateway.alive = false;
-    await vi.waitFor(() => expect(gateway.sockets.length).toBeGreaterThan(1));
-    gateway.alive = true;
+    checks[0]?.();
+    checks[0]?.();
+    await vi.waitFor(() => expect(gateway.sockets).toHaveLength(2));
     await vi.waitFor(() => expect(gateway.rooms.at(-1)).toBe("subscribe:*"));
     expect(problems()[0]).toMatch(/lost/);
   });
