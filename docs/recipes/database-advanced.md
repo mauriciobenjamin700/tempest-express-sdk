@@ -52,6 +52,7 @@ import {
   BaseRepository,
   OutboxRelay,
   createEngine,
+  outboxEvent,
 } from "tempest-express-sdk";
 
 class OutboxModel extends BaseOutboxModel {
@@ -63,12 +64,7 @@ await engine.transaction(async (tx) => {
   const orders = new OrderRepository(tx);
   const outbox = new BaseRepository(OutboxModel, tx);
   const order = await orders.create({ tenantId, total: "10.00" });
-  await outbox.create({
-    topic: "order.created",
-    payload: { id: order.id },
-    sentAt: null,
-    lastError: null,
-  });
+  await outbox.create(outboxEvent("order.created", { id: order.id }));
 });
 
 // em um worker de fundo:
@@ -81,6 +77,29 @@ await relay.run(1000); // drena a cada 1s; relay.stop() encerra
 
 Falhas incrementam `attempts` e reagendam com backoff (`availableAt`); após
 `maxAttempts` a linha vira `failed` com o `lastError`.
+
+### Em que ordem eles saem
+
+Os mais antigos primeiro. O PostgreSQL dá o mesmo `createdAt` a todas as linhas de uma
+transação, então o `outboxEvent` também dá a elas ids crescentes: os eventos de uma
+transação são publicados na ordem em que você os criou.
+
+```ts
+await outbox.createMany([
+  outboxEvent("order.created", { id: order.id }), // primeiro
+  outboxEvent("order.paid", { id: order.id }),    // segundo
+]);
+```
+
+Se você montar a linha à mão, sem o `outboxEvent`, o banco sorteia o id, e os eventos da
+mesma transação saem em qualquer ordem.
+
+!!! note "Uma falha muda a ordem"
+    Um evento que falhou espera o backoff e sai depois dos que vieram atrás dele. Com mais
+    de um relay, dois eventos também podem ser publicados ao mesmo tempo. Quando a ordem
+    importa para quem consome, envie um número de versão ou uma data no `payload`.
+
+### Mais de um relay
 
 Dá para rodar um relay em cada réplica do serviço. O relay **reserva** cada evento antes
 de publicar, então os outros não mexem nele. Se ele morrer no meio, o evento volta depois

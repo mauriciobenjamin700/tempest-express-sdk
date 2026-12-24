@@ -73,6 +73,10 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 `new`, `generate` and `docker-compose` **never overwrite your files**: when one of them
 already exists, the command lists it and writes nothing. Add `--force` to overwrite.
 
+The `docker-compose.yml` publishes Postgres and Redis on `127.0.0.1` only: your service
+reaches them, and the network does not. The generated service also listens on `127.0.0.1`,
+until you change `HOST`.
+
 ## Recommended tsconfig
 
 The SDK and template use an `@` alias pointing at `src`, with **no** `.js`

@@ -10,12 +10,14 @@ export {
 export {
   type CursorPaginationFilter,
   type PaginationFilter,
+  type PaginationFilterSchemaOptions,
   cursorPaginationFilterSchema,
   cursorPaginationSchema,
   decodeCursor,
   encodeCursor,
   getConditions,
   getPaginationConditions,
+  makePaginationFilterSchema,
   paginationFilterSchema,
   paginationSchema,
 } from "@/schemas/pagination";

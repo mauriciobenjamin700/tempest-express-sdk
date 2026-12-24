@@ -7,6 +7,8 @@ import {
   type OutboxRelayOptions,
   OutboxStatus,
   createTestDatabase,
+  outboxEvent,
+  z,
 } from "@/index";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -73,6 +75,33 @@ describe("OutboxRelay", () => {
     await one.drainOnce(START);
     expect(published).toEqual(topics);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it("publishes the events of one transaction in the order they were written", async () => {
+    const topics = Array.from({ length: 40 }, (_, index) => `event-${index}`);
+    const written = topics.map((topic) => outboxEvent(topic, { topic }));
+    const createdAt = atOffset(-1000);
+    const at = { createdAt, availableAt: createdAt };
+    for (const event of written.slice(0, 20)) await events.create({ ...event, ...at });
+    await events.createMany(written.slice(20).map((event) => ({ ...event, ...at })));
+
+    const published: string[] = [];
+    const one = relay(async (topic) => void published.push(topic), { batchSize: 7 });
+    while ((await one.drainOnce(START)) > 0);
+    expect(published).toEqual(topics);
+  });
+
+  it("keeps the order of the ids when the clock goes back", () => {
+    const clock = vi.spyOn(Date, "now");
+    const ids = [5000, 5000, 4000, 5001, 0].map((now) => {
+      clock.mockReturnValue(START.getTime() + now);
+      return outboxEvent("t", {}).id;
+    });
+    const burst = Array.from({ length: 10_000 }, () => outboxEvent("t", {}).id);
+    const all = [...ids, ...burst];
+    expect([...all].sort()).toEqual(all);
+    expect(new Set(all).size).toBe(all.length);
+    for (const id of all) expect(z.uuidv7().safeParse(id).success).toBe(true);
   });
 
   it("delivers each event once when several relays run together", async () => {

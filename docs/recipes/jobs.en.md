@@ -71,6 +71,19 @@ await broker.close(); // waits for the running handlers, then disconnects
 `publish` resolves when RabbitMQ **confirms** it has the message, and rejects when it
 could not take it.
 
+The subscribers of a queue **share** the work: each message goes to one of them, in turns,
+in both brokers. That is how you add workers. When two parts of the system need the same
+message, publish to a queue for each one:
+
+```ts
+await broker.publish("orders.email", order);
+await broker.publish("orders.invoice", order);
+```
+
+!!! note "`MemoryBroker` does not keep messages"
+    When nobody subscribes to the queue, RabbitMQ keeps the message for later, and
+    `MemoryBroker` drops it. Subscribe before you publish.
+
 ### Losing the broker
 
 You do not have to write reconnection code. When the connection drops:

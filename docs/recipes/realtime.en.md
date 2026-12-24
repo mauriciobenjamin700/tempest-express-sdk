@@ -64,17 +64,43 @@ costs that connection.
 | A message larger than `maxMessageBytes` (64 KiB by default) | Closed with `1009`. |
 | `onMessage` throws or rejects | Logged; the connection stays open. |
 | A client stops reading and leaves more than `maxBufferedBytes` (4 MiB by default) unread | The connection is dropped. |
+| A user opens more than `maxPerUser` (5 by default) connections | The oldest one is closed with `4429`. |
+| A client does not answer the heartbeat in time | Closed with `4408`. |
 
-Both limits are options:
+Every limit is an option, and `webSocketSettingsShape` reads them from the environment:
 
 ```ts
-const hub = new WebSocketHub({ maxPerUser: 5, maxBufferedBytes: 1024 * 1024 });
+const hub = new WebSocketHub({
+  maxPerUser: settings.WS_MAX_CONNECTIONS_PER_USER,
+  maxBufferedBytes: 1024 * 1024,
+});
 
 await attachWebSocketHub(server, hub, {
   maxMessageBytes: settings.WS_MAX_MESSAGE_BYTES,
   heartbeatSeconds: settings.WS_HEARTBEAT_SECONDS, // 0 turns it off
+  heartbeatTimeoutSeconds: settings.WS_HEARTBEAT_TIMEOUT_SECONDS,
 });
 ```
+
+Every `heartbeatSeconds` the server sends a ping, and `heartbeatTimeoutSeconds` is how long
+it waits for the answer. Browsers answer by themselves. If you do not set it, the server
+waits until the next ping.
+
+### Who leaves when the user is full
+
+By default the new connection gets in and the **oldest** one leaves. To keep the ones that
+are open and refuse the new one, also with `4429`:
+
+```ts
+const hub = new WebSocketHub({ maxPerUser: 3, whenFull: "refuse" });
+```
+
+!!! tip "Prefer the default when the user is on a phone"
+    When the network drops, the old connection still counts until the heartbeat notices it.
+    With `"refuse"`, the user stays out until then.
+
+The limit is per **user**. Without `authenticate` every visitor is `"anonymous"`, and there
+is no limit for them.
 
 ## SSE
 

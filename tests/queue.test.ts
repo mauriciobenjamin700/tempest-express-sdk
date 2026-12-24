@@ -337,7 +337,44 @@ describe("ending a RabbitBroker subscription", () => {
 });
 
 describe("MemoryBroker", () => {
-  it("logs a failing handler, serves the others and does not fail the publisher", async () => {
+  it("gives each message to one consumer of the queue, in turns", async () => {
+    const broker = new MemoryBroker();
+    const received: string[] = [];
+    const consume = (name: string): Promise<() => Promise<void>> =>
+      broker.subscribe("q", (message) => {
+        received.push(`${name}${String(message)}`);
+      });
+    await consume("a");
+    const leave = await consume("b");
+    await consume("c");
+    await broker.subscribe("other", () => {
+      received.push("other");
+    });
+    for (const n of [1, 2, 3, 4, 5]) await broker.publish("q", n);
+    expect(received).toEqual(["a1", "b2", "c3", "a4", "b5"]);
+
+    await leave();
+    received.length = 0;
+    for (const n of [6, 7, 8]) await broker.publish("q", n);
+    expect(received).toEqual(["c6", "a7", "c8"]);
+  });
+
+  it("gives the next message to another consumer while one is busy", async () => {
+    const { opened, open } = gate();
+    const broker = new MemoryBroker();
+    const received: unknown[] = [];
+    await broker.subscribe("q", async () => await opened);
+    await broker.subscribe("q", (message) => {
+      received.push(message);
+    });
+    const busy = broker.publish("q", 1);
+    await broker.publish("q", 2);
+    expect(received).toEqual([2]);
+    open();
+    await busy;
+  });
+
+  it("logs a failing handler and does not fail the publisher", async () => {
     const broker = new MemoryBroker();
     const received: unknown[] = [];
     await broker.subscribe("q", () => {
@@ -347,22 +384,23 @@ describe("MemoryBroker", () => {
       received.push(message);
     });
     await broker.publish("q", { n: 1 });
-    expect(received).toEqual([{ n: 1 }]);
+    await broker.publish("q", { n: 2 });
+    expect(received).toEqual([{ n: 2 }]);
     expect(messages("error")).toEqual(["Message handler failed; message dropped"]);
   });
 
-  it("gives each handler its own copy, and undefined as null", async () => {
+  it("gives the handler a copy, and undefined as null", async () => {
     const broker = new MemoryBroker();
     const received: unknown[] = [];
     await broker.subscribe("q", (message) => {
+      received.push(message);
       if (message) (message as { n: number }).n = 99;
     });
-    await broker.subscribe("q", (message) => {
-      received.push(message);
-    });
-    await broker.publish("q", { n: 1 });
+    const mine = { n: 1 };
+    await broker.publish("q", mine);
     await broker.publish("q", undefined);
-    expect(received).toEqual([{ n: 1 }, null]);
+    expect(received).toEqual([{ n: 99 }, null]);
+    expect(mine).toEqual({ n: 1 });
   });
 
   it("waits for the running handler when it is unsubscribed", async () => {

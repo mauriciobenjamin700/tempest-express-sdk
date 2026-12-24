@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { main } from "@/cli/index";
-import { projectFiles } from "@/cli/template";
+import { dockerComposeFile, projectFiles, resourceFiles } from "@/cli/template";
 import { PasswordUtils, VERSION } from "@/index";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import packageJson from "../package.json";
@@ -159,6 +159,25 @@ describe("cli files", () => {
     mkdirSync(join(dir, "demo"));
     writeFileSync(join(dir, "demo", "notes.txt"), "mine");
     expect(await main(["new", "demo", "--dir", dir])).toBe(0);
+  });
+});
+
+describe("the addresses of a generated project", () => {
+  it("publishes the databases of docker-compose on this machine only", () => {
+    const ports = [...dockerComposeFile("demo").matchAll(/^\s+- "([^"]*:\d+)"$/gm)];
+    expect(ports.map(([, port]) => port)).toEqual([
+      "127.0.0.1:5432:5432",
+      "127.0.0.1:6379:6379",
+    ]);
+  });
+
+  it("never binds or publishes on every interface", () => {
+    const files = [
+      ...Object.entries(projectFiles("demo")),
+      ...Object.entries(resourceFiles("Product")),
+    ];
+    for (const [path, content] of files) expect(content, path).not.toContain("0.0.0.0");
+    expect(projectFiles("demo")[".env.example"]).toMatch(/^HOST=127\.0\.0\.1$/m);
   });
 });
 

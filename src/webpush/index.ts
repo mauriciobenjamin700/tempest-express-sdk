@@ -13,4 +13,5 @@ export {
   type WebPushDispatcherOptions,
   WebPushError,
   WebPushGoneError,
+  type WebPushSendOptions,
 } from "@/webpush/dispatcher";

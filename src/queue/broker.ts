@@ -24,6 +24,9 @@ export interface BrokerManager {
   /**
    * Subscribe to a queue; resolves to an unsubscribe function.
    *
+   * The subscribers of a queue share its messages: each one goes to a single subscriber,
+   * in turns. To give every subscriber all the messages, use a queue for each.
+   *
    * A message whose handler throws or rejects is logged and dropped. Unsubscribing
    * stops new messages at once and resolves when the running handlers finish; called
    * from inside one of them, it does not wait.
@@ -56,22 +59,31 @@ export class MemoryBroker implements BrokerManager {
   private readonly subscriptions = new Map<string, Set<MemorySubscription>>();
 
   /**
-   * Hand a message to every handler of the queue, one after the other, and wait for
-   * them. Each one gets its own copy, so it cannot change what the next one sees.
+   * Hand a message to the subscriber whose turn it is, and wait for its handler. The
+   * handler gets a copy, so it cannot change the object of the publisher.
    */
   async publish(queue: string, message: unknown): Promise<void> {
     const content = encodeMessage(message);
-    const set = this.subscriptions.get(queue);
-    for (const subscription of [...(set ?? [])]) {
-      if (!set?.has(subscription)) continue;
-      try {
-        await subscription.runs.run(async () =>
-          subscription.handler(JSON.parse(content) as unknown),
-        );
-      } catch (error) {
-        logger.error("Message handler failed; message dropped", { queue, error });
-      }
+    const subscription = this.nextOf(queue);
+    if (!subscription) return;
+    try {
+      await subscription.runs.run(async () =>
+        subscription.handler(JSON.parse(content) as unknown),
+      );
+    } catch (error) {
+      logger.error("Message handler failed; message dropped", { queue, error });
     }
+  }
+
+  /** Take the first subscriber of a queue, and send it to the end of the line. */
+  private nextOf(queue: string): MemorySubscription | undefined {
+    const set = this.subscriptions.get(queue);
+    const next = set?.values().next().value;
+    if (set && next) {
+      set.delete(next);
+      set.add(next);
+    }
+    return next;
   }
 
   async subscribe(queue: string, handler: MessageHandler): Promise<() => Promise<void>> {

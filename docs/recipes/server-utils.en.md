@@ -91,8 +91,9 @@ import { WebPushDispatcher, WebPushGoneError } from "tempest-express-sdk";
 
 const push = new WebPushDispatcher({
   subject: "mailto:admin@example.com",
-  publicKey: process.env.VAPID_PUBLIC!,
-  privateKey: process.env.VAPID_PRIVATE!,
+  publicKey: settings.VAPID_PUBLIC_KEY,
+  privateKey: settings.VAPID_PRIVATE_KEY,
+  ttlSeconds: settings.WEBPUSH_DEFAULT_TTL_SECONDS,
 });
 
 try {
@@ -100,6 +101,16 @@ try {
 } catch (err) {
   if (err instanceof WebPushGoneError) await removeSubscription(subscription);
 }
+```
+
+`settings` comes from [`webPushSettingsShape`](settings.md).
+
+`ttlSeconds` is how long the push service keeps the notification for a device that is
+offline: one day in `WEBPUSH_DEFAULT_TTL_SECONDS`, or four weeks if you do not pass the
+option. For a notification that expires sooner, say so when you send it:
+
+```ts
+await push.send(subscription, { title: "Your code: 123456" }, { ttlSeconds: 300 });
 ```
 
 ## Email
