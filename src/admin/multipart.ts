@@ -37,7 +37,10 @@ export interface ParsedMultipart {
 
 /** Options for {@link parseMultipart}. */
 export interface ParseMultipartOptions {
-  /** Reject a file larger than this many bytes. Default `10 * 1024 * 1024`. */
+  /**
+   * Reject a file, or a text field, larger than this many bytes. Default
+   * `10 * 1024 * 1024`.
+   */
   maxFileBytes?: number;
   /** Reject more than this many files in one submission. Default `10`. */
   maxFiles?: number;
@@ -51,7 +54,7 @@ const BUSBOY_HINT =
 /** Minimal shape of the `busboy` factory this module uses. */
 type BusboyFactory = (config: {
   headers: Record<string, string | string[] | undefined>;
-  limits: { fileSize: number; files: number };
+  limits: { fileSize: number; fieldSize: number; files: number };
 }) => NodeJS.WritableStream & {
   on(event: string, handler: (...args: never[]) => void): unknown;
 };
@@ -91,11 +94,29 @@ export class MultipartLimitError extends Error {
 }
 
 /**
+ * Write a byte count the way an operator reads it.
+ *
+ * @param bytes - The number of bytes.
+ * @returns The size in MB, KB or bytes, whichever keeps it at one or more.
+ */
+function readableSize(bytes: number): string {
+  for (const [unit, size] of [
+    ["MB", 1024 * 1024],
+    ["KB", 1024],
+  ] as const) {
+    if (bytes >= size) return `${Number((bytes / size).toFixed(1))} ${unit}`;
+  }
+  return `${bytes} bytes`;
+}
+
+/**
  * Parse a `multipart/form-data` request body.
  *
  * Files are buffered in memory, which is what the admin needs — an operator
  * attaching a document or a CSV, not a streaming ingest path — and bounded by
- * `maxFileBytes` so a large upload cannot exhaust the process.
+ * `maxFileBytes` so a large upload cannot exhaust the process. Text fields share
+ * that limit: `busboy` cuts a field at 1 MiB by default and carries on, which
+ * would save the first part of a long text and drop the rest.
  *
  * @param req - The inbound request.
  * @param options - Size and count limits.
@@ -124,10 +145,22 @@ export async function parseMultipart(
 
     const parser = busboy({
       headers: req.headers,
-      limits: { fileSize: maxFileBytes, files: maxFiles },
+      limits: { fileSize: maxFileBytes, fieldSize: maxFileBytes, files: maxFiles },
     });
+    const limit = readableSize(maxFileBytes);
 
-    parser.on("field", ((name: string, value: string) => {
+    parser.on("field", ((
+      name: string,
+      value: string,
+      info: { valueTruncated?: boolean },
+    ) => {
+      if (info.valueTruncated === true) {
+        fail(
+          new MultipartLimitError(
+            `The text in “${name}” is larger than the ${limit} limit.`,
+          ),
+        );
+      }
       fields[name] = value;
     }) as never);
 
@@ -139,11 +172,7 @@ export async function parseMultipart(
       const chunks: Buffer[] = [];
       stream.on("data", ((chunk: Buffer) => chunks.push(chunk)) as never);
       stream.on("limit", () => {
-        fail(
-          new MultipartLimitError(
-            `The file is larger than the ${Math.floor(maxFileBytes / 1024 / 1024)} MB limit.`,
-          ),
-        );
+        fail(new MultipartLimitError(`The file is larger than the ${limit} limit.`));
       });
       stream.on("end", () => {
         const data = Buffer.concat(chunks);

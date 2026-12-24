@@ -571,7 +571,10 @@ site.register(
 - The form becomes `multipart/form-data` on its own when an upload field exists.
 - **Create**: a file is required only when the column is `NOT NULL` with no default.
 - **Edit**: no new file keeps the current one (the form shows `Current: …`); a
-  new file replaces it.
+  new file replaces it in the column. The previous file stays in the storage: the
+  panel cannot know who else points at it.
+- The file is stored **after** the form validates. If the database then refuses
+  the row, the file is removed, so a rejected form leaves nothing behind.
 - The column stores the storage **key** (`<slug>/<field>/<uuid>.<ext>`); use the
   `uploadStorage` to serve or download it later.
 
@@ -584,7 +587,8 @@ site.register(
 
 !!! danger "Upload cap"
     `makeAdminRouter(site, { maxUploadBytes })` bounds what is accepted (default
-    10 MB). A file over the cap comes back as a form error with nothing written.
+    10 MB), for each file and for each text field of the same form. What goes over
+    the cap comes back as a form error with nothing written.
     Files are buffered in memory — which is what a panel needs (an operator
     attaching a document), not a streaming ingest path.
 

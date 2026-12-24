@@ -165,6 +165,12 @@ const LOG_EXPORT_MAX = 500;
 /** Cap on child rows an inline block renders. */
 const INLINE_ROW_LIMIT = 50;
 
+/**
+ * The part of an uploaded file's name kept in its storage key. The name comes
+ * from the client, so anything that is not a plain extension is dropped.
+ */
+const UPLOAD_EXTENSION = /\.[A-Za-z0-9]{1,16}$/;
+
 /** Cap on options an autocomplete search returns. */
 const AUTOCOMPLETE_LIMIT = 20;
 
@@ -1190,8 +1196,11 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         html(res, renderNotFound(context(req, state.session, state.visible)), 403);
         return;
       }
-      const parsed = parseFormBody(admin, body);
-      await applyUploads(admin, parsed.data, parsed.errors, submission.files, true);
+      const parsed =
+        uploadError === null ? parseFormBody(admin, body) : { data: {}, errors: {} };
+      if (uploadError === null) {
+        Object.assign(parsed.errors, missingUploads(admin, submission.files));
+      }
       const foreignKeyOptions = await foreignKeyOptionsFor(admin, state);
       const autocompleteLabels = await autocompleteLabelsFor(admin, body, state);
       const rerender = (error: string | null, status: number): void => {
@@ -1223,10 +1232,13 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         rerender("Please fix the highlighted fields.", 400);
         return;
       }
-      stampActor(admin, parsed.data, backend.principalId(state.principal as never), true);
+      const uploads = await storeUploads(admin, submission.files, "create");
+      const data = { ...parsed.data, ...uploads.keys };
+      stampActor(admin, data, backend.principalId(state.principal as never), true);
       try {
-        await admin.repository(state.dbSession).create(parsed.data as never);
+        await admin.repository(state.dbSession).create(data as never);
       } catch (error) {
+        await uploads.discard();
         rerender(describeWriteFailure(admin, error), 400);
         return;
       }
@@ -1587,7 +1599,6 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         uploadError === null
           ? parseFormBody(admin, body, { current: row })
           : { data: {}, errors: {} };
-      await applyUploads(admin, parsed.data, parsed.errors, submission.files, false);
       const foreignKeyOptions = await foreignKeyOptionsFor(admin, state);
       const autocompleteLabels = await autocompleteLabelsFor(
         admin,
@@ -1625,25 +1636,24 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         rerender("Please fix the highlighted fields.", 400);
         return;
       }
-      if (Object.keys(parsed.data).length === 0) {
+      const uploads = await storeUploads(admin, submission.files, "edit");
+      const data = { ...parsed.data, ...uploads.keys };
+      if (Object.keys(data).length === 0) {
         res.redirect(`${prefix}/m/${admin.slug()}/${identity}?ok=updated`);
         return;
       }
-      stampActor(
-        admin,
-        parsed.data,
-        backend.principalId(state.principal as never),
-        false,
-      );
+      stampActor(admin, data, backend.principalId(state.principal as never), false);
       try {
         const changed = await admin
           .repository(state.dbSession)
-          .update({ [admin.identityField]: identity } as never, parsed.data as never);
+          .update({ [admin.identityField]: identity } as never, data as never);
         if (changed === 0) {
+          await uploads.discard();
           html(res, renderNotFound(context(req, state.session, state.visible)), 404);
           return;
         }
       } catch (error) {
+        await uploads.discard();
         rerender(describeWriteFailure(admin, error), 400);
         return;
       }
@@ -2141,46 +2151,91 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
   }
 
   /**
-   * Persist uploaded files and write their storage keys into the payload.
-   *
-   * On create a required upload column with no file is a field error; on edit
-   * an absent file leaves the column out of the update entirely, so "no new
-   * file" keeps the current one rather than clearing it.
+   * Return the upload columns a form writes.
    *
    * @param admin - The model configuration being written.
-   * @param data - The coerced payload, mutated in place.
-   * @param errors - Per-field errors, added to in place.
-   * @param files - The uploaded files from this submission.
-   * @param creating - Whether this is a create.
+   * @param mode - Which form it is.
+   * @returns The upload columns that are not read-only.
    */
-  async function applyUploads(
-    admin: AdminModel,
-    data: Record<string, unknown>,
-    errors: Record<string, string>,
-    files: UploadedFile[],
-    creating: boolean,
-  ): Promise<void> {
-    if (admin.uploadFields.length === 0) return;
-    const storage = admin.uploadStorage;
-    if (storage === null) return;
-    const columns = adminColumns(admin.model);
+  function writableUploads(admin: AdminModel, mode: "create" | "edit"): string[] {
+    const editable = admin.editableFieldNames(mode);
+    return admin.uploadFields.filter((field) => editable.includes(field));
+  }
 
-    for (const field of admin.uploadFields) {
-      const file = files.find((candidate) => candidate.field === field);
-      if (file === undefined) {
-        const column = columns[field];
-        if (creating && column !== undefined && !isColumnOptional(column)) {
-          errors[field] = "This field is required.";
-        }
-        continue;
+  /**
+   * Report the upload columns a new row needs and the submission has no file for.
+   *
+   * Only a create asks. On an edit an absent file leaves the column out of the
+   * update, so "no new file" keeps the current one rather than clearing it.
+   *
+   * @param admin - The model configuration being written.
+   * @param files - The uploaded files from this submission.
+   * @returns One error per missing file, keyed by column.
+   */
+  function missingUploads(
+    admin: AdminModel,
+    files: UploadedFile[],
+  ): Record<string, string> {
+    const columns = adminColumns(admin.model);
+    const errors: Record<string, string> = {};
+    for (const field of writableUploads(admin, "create")) {
+      const column = columns[field];
+      if (files.some((file) => file.field === field)) continue;
+      if (column !== undefined && !isColumnOptional(column)) {
+        errors[field] = "This field is required.";
       }
-      const extension = file.filename.includes(".")
-        ? `.${file.filename.split(".").pop()}`
-        : "";
-      const key = `${admin.slug()}/${field}/${randomUUID()}${extension}`;
-      const saved = await storage.save(key, file.data, { contentType: file.contentType });
-      data[field] = saved.key;
     }
+    return errors;
+  }
+
+  /**
+   * Persist uploaded files, once the submission has nothing left to correct.
+   *
+   * @param admin - The model configuration being written.
+   * @param files - The uploaded files from this submission.
+   * @param mode - Which form it is.
+   * @returns The storage keys by column, and a way to take the files back when
+   *   the row that would hold their keys is not written.
+   * @throws Error When the storage refuses a file. The ones already stored by
+   *   this call are removed first.
+   */
+  async function storeUploads(
+    admin: AdminModel,
+    files: UploadedFile[],
+    mode: "create" | "edit",
+  ): Promise<{ keys: Record<string, string>; discard: () => Promise<void> }> {
+    const storage = admin.uploadStorage;
+    const keys: Record<string, string> = {};
+    const discard = async (): Promise<void> => {
+      for (const key of Object.values(keys)) {
+        try {
+          await storage?.delete(key);
+        } catch (error) {
+          logger.warning("Admin could not remove an unused upload", {
+            key,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    };
+    if (storage === null) return { keys, discard };
+
+    try {
+      for (const field of writableUploads(admin, mode)) {
+        const file = files.find((candidate) => candidate.field === field);
+        if (file === undefined) continue;
+        const extension = UPLOAD_EXTENSION.exec(file.filename)?.[0] ?? "";
+        const key = `${admin.slug()}/${field}/${randomUUID()}${extension}`;
+        const saved = await storage.save(key, file.data, {
+          contentType: file.contentType,
+        });
+        keys[field] = saved.key;
+      }
+    } catch (error) {
+      await discard();
+      throw error;
+    }
+    return { keys, discard };
   }
 
   /**

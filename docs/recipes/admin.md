@@ -570,7 +570,10 @@ site.register(
 - O formulário vira `multipart/form-data` sozinho quando há campo de upload.
 - **Create**: arquivo obrigatório só quando a coluna é `NOT NULL` e sem default.
 - **Edit**: sem arquivo novo, mantém o atual (o form mostra `Current: …`); com
-  arquivo, substitui.
+  arquivo, substitui na coluna. O arquivo anterior continua no storage: o painel
+  não tem como saber quem mais aponta para ele.
+- O arquivo é gravado **depois** que o formulário valida. Se o banco recusar a
+  linha em seguida, o arquivo é removido: formulário rejeitado não deixa sobra.
 - A coluna guarda a **chave** do storage (`<slug>/<campo>/<uuid>.<ext>`); use o
   `uploadStorage` depois para servir ou baixar.
 
@@ -583,8 +586,8 @@ site.register(
 
 !!! danger "Teto de upload"
     `makeAdminRouter(site, { maxUploadBytes })` limita o tamanho aceito (default
-    10 MB). Arquivo acima do teto volta como erro no formulário, sem escrever
-    nada. O arquivo é bufferizado em memória — é o que um painel precisa (um
+    10 MB), para cada arquivo e para cada campo de texto do mesmo formulário. O
+    que passa do teto volta como erro no formulário, sem escrever nada. O arquivo é bufferizado em memória — é o que um painel precisa (um
     operador anexando um documento), não um caminho de ingestão em streaming.
 
 !!! warning "`uploadFields` exige `uploadStorage`"
