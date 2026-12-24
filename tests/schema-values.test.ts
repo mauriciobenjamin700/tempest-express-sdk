@@ -10,7 +10,9 @@ import {
   createTestDatabase,
   defineEnum,
   generateOpenApiDocument,
+  getPaginationConditions,
   loadSettings,
+  makePaginationFilterSchema,
   optionalLooseBoolean,
   paginationFilterSchema,
   syncFilterSchema,
@@ -81,6 +83,48 @@ describe("optionalLooseBoolean", () => {
     [undefined, undefined],
   ])("reads the filter %s as %s", (text, expected) => {
     expect(filter.parse({ isActive: text }).isActive).toBe(expected);
+  });
+});
+
+describe("the largest page", () => {
+  it("is 1000 items, and the document says so", () => {
+    expect(paginationFilterSchema.parse({ pageSize: "1000" }).pageSize).toBe(1000);
+    expect(paginationFilterSchema.parse({}).pageSize).toBe(20);
+    const refused = paginationFilterSchema.safeParse({ pageSize: "1001" });
+    expect(refused.error?.issues).toMatchObject([
+      { code: "too_big", maximum: 1000, path: ["pageSize"] },
+    ]);
+
+    const registry = createOpenApiRegistry();
+    registry.register("Filter", paginationFilterSchema);
+    const document = generateOpenApiDocument(registry, {
+      info: { title: "t", version: "1" },
+    });
+    expect(document).toMatchObject({
+      components: {
+        schemas: {
+          Filter: {
+            properties: {
+              pageSize: { type: "integer", minimum: 1, maximum: 1000, default: 20 },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it("is what the application chose", () => {
+    const large = makePaginationFilterSchema({ maxPageSize: 5000 });
+    expect(large.parse({ pageSize: "5000" }).pageSize).toBe(5000);
+    expect(large.safeParse({ pageSize: "5001" }).success).toBe(false);
+    const small = makePaginationFilterSchema({ maxPageSize: 10 });
+    expect(small.parse({}).pageSize).toBe(10);
+    const extended = large.extend({ name: z.string().optional() });
+    expect(getPaginationConditions(extended.parse({ name: "Ana" }))).toEqual({
+      page: 1,
+      pageSize: 20,
+      ascending: true,
+    });
   });
 });
 

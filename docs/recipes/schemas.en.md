@@ -174,9 +174,18 @@ router.get("/api/users", async (req, res) => {
 });
 ```
 
-`paginationFilterSchema` brings `page` (≥1, default 1), `pageSize` (≥1, default
+`paginationFilterSchema` brings `page` (≥1, default 1), `pageSize` (1 to 1000, default
 20), `orderBy?` and `ascending` (default `true`) — the names match
 `BaseRepository.paginate`'s arguments, so they forward with no renaming.
+
+Above the limit the answer is **422**, so one request cannot read the whole table. To
+choose another limit, build the filter yourself:
+
+```ts
+import { makePaginationFilterSchema } from "tempest-express-sdk";
+
+const auditFilter = makePaginationFilterSchema({ maxPageSize: 5000 });
+```
 
 Listing the columns in `orderBy` answers `?orderBy=nope` with **422** and shows the options
 in the OpenAPI document. `BaseService.paginate` also refuses a column the model does not

@@ -11,31 +11,63 @@
 import { type ToDictOptions, toDict, z } from "@/schemas/base";
 import { looseBoolean } from "@/schemas/fields";
 
+/** Items in a page when the client does not say. */
+const DEFAULT_PAGE_SIZE = 20;
+
 /**
- * Filter schema for offset-paginated list endpoints. Subclass via `.extend`
- * to add domain filters; {@link getConditions} strips the pagination keys.
+ * Items a client may ask for in one page: the largest limit among the filters of the SDK,
+ * the one of the delta-sync, so a client that loads a whole list at once goes on working.
  */
-export const paginationFilterSchema = z.object({
-  page: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .default(1)
-    .openapi({ description: "The page number to retrieve (1-indexed)." }),
-  pageSize: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .default(20)
-    .openapi({ description: "The number of items per page." }),
-  orderBy: z
-    .string()
-    .optional()
-    .openapi({ description: "Column to order by; defaults to repository default." }),
-  ascending: looseBoolean(true).openapi({
-    description: "Whether to order results ascending.",
-  }),
-});
+const DEFAULT_MAX_PAGE_SIZE = 1000;
+
+/** Options for {@link makePaginationFilterSchema}. */
+export interface PaginationFilterSchemaOptions {
+  /** The largest `pageSize` a client may ask for. Default `1000`. */
+  maxPageSize?: number;
+}
+
+/**
+ * Build the filter schema of an offset-paginated list endpoint with a limit of its own.
+ *
+ * The page size comes from the query string, so without a limit one request reads the
+ * whole table. A larger one is refused, not cut, so the client does not take a part of
+ * the list for all of it.
+ *
+ * @param options - The largest page.
+ * @returns The schema; add domain filters to it with `.extend`.
+ */
+export function makePaginationFilterSchema(options: PaginationFilterSchemaOptions = {}) {
+  const maxPageSize = options.maxPageSize ?? DEFAULT_MAX_PAGE_SIZE;
+  return z.object({
+    page: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(1)
+      .openapi({ description: "The page number to retrieve (1-indexed)." }),
+    pageSize: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(maxPageSize)
+      .default(Math.min(DEFAULT_PAGE_SIZE, maxPageSize))
+      .openapi({ description: "The number of items per page." }),
+    orderBy: z
+      .string()
+      .optional()
+      .openapi({ description: "Column to order by; defaults to repository default." }),
+    ascending: looseBoolean(true).openapi({
+      description: "Whether to order results ascending.",
+    }),
+  });
+}
+
+/**
+ * Filter schema for offset-paginated list endpoints, with pages of up to 1000 items.
+ * Subclass via `.extend` to add domain filters; {@link getConditions} strips the
+ * pagination keys. {@link makePaginationFilterSchema} changes the limit.
+ */
+export const paginationFilterSchema = makePaginationFilterSchema();
 
 /** The parsed shape of {@link paginationFilterSchema}. */
 export type PaginationFilter = z.infer<typeof paginationFilterSchema>;
