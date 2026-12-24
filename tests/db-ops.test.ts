@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   backupDatabase,
   renderAuthResultPage,
@@ -56,6 +57,74 @@ describe("wrapWithSlowQueryLog", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("wrapWithSlowQueryLog on streamed rows", () => {
+  /** A driver whose rows take `rowMs` each, plus what happened to its iterator. */
+  function streaming(rowMs: number): { driver: AsyncDriver; closed: () => boolean } {
+    let closed = false;
+    const driver: AsyncDriver = {
+      execute: async () => ({ rows: [], changes: 0 }),
+      close: async () => {},
+      iterate: async function* () {
+        try {
+          for (let id = 0; id < 4; id += 1) {
+            await sleep(rowMs);
+            yield { id };
+          }
+        } finally {
+          closed = true;
+        }
+      },
+      reserve: async () => ({ ...driver, release: async () => {} }),
+    };
+    return { driver, closed: () => closed };
+  }
+
+  /** Run `work` and return the slow-query records it logged. */
+  async function slowQueries(work: () => Promise<void>): Promise<string[]> {
+    const spy = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await work();
+      return spy.mock.calls.map(([line]) => String(line));
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  const options = { thresholdMs: 30, level: "error", logParameters: true } as const;
+
+  it("times the rows of the pool and of a transaction", async () => {
+    const timed = wrapWithSlowQueryLog(streaming(15).driver, options);
+    const reserved = await timed.reserve?.();
+    for (const driver of [timed, reserved]) {
+      const ids: unknown[] = [];
+      const logged = await slowQueries(async () => {
+        for await (const row of driver?.iterate?.("SELECT id", [7n]) ?? [])
+          ids.push(row.id);
+      });
+      expect(ids).toEqual([0, 1, 2, 3]);
+      expect(logged).toHaveLength(1);
+      expect(JSON.parse(logged[0] ?? "")).toMatchObject({
+        message: "slow query",
+        sql: "SELECT id",
+        params: ["7"],
+      });
+    }
+  });
+
+  it("does not blame the query for a slow reader, and closes the cursor", async () => {
+    const { driver, closed } = streaming(0);
+    const logged = await slowQueries(async () => {
+      const rows = wrapWithSlowQueryLog(driver, options).iterate?.("SELECT id", []);
+      for await (const row of rows ?? []) {
+        await sleep(40);
+        if (row.id === 1) break;
+      }
+    });
+    expect(logged).toEqual([]);
+    expect(closed()).toBe(true);
   });
 });
 
