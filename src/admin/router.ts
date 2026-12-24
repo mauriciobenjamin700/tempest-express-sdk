@@ -1403,14 +1403,17 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       try {
         if (action === "delete") {
           const removed = await repository.delete(scope);
-          back(`Deleted ${removed} record${removed === 1 ? "" : "s"}.`, "success");
+          back(
+            `Deleted ${removed} record${removed === 1 ? "" : "s"}.`,
+            removed === 0 ? "warning" : "success",
+          );
           return;
         }
         const active = action === "activate";
         const changed = await repository.update(scope, { isActive: active } as never);
         back(
           `${active ? "Activated" : "Deactivated"} ${changed} record${changed === 1 ? "" : "s"}.`,
-          "success",
+          changed === 0 ? "warning" : "success",
         );
       } catch (error) {
         back(summarizeWriteFailure(admin, error), "error");
@@ -1868,12 +1871,16 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       if (!checkCsrf(req, res, state)) return;
       const identity = String(req.params.identity);
       try {
-        await unlessUnreadable(
+        const removed = await unlessUnreadable(
           admin
             .repository(state.dbSession)
             .delete({ [admin.identityField]: identity } as never),
           0,
         );
+        if (removed === 0) {
+          html(res, renderNotFound(context(req, state.session, state.visible)), 404);
+          return;
+        }
       } catch (error) {
         const flash = summarizeWriteFailure(admin, error);
         res.redirect(

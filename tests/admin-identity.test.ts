@@ -188,6 +188,28 @@ describe("a value the database cannot read as the column's type", () => {
   });
 });
 
+describe("deleting a row that is not there", () => {
+  it("is a 404 for one row, and the real count for several", async () => {
+    await panel.rows(CountryModel).create({ code: "br", name: "Brazil" });
+    expect((await root.post("/admin/m/country/nope/delete", {})).status).toBe(404);
+    expect((await root.post("/admin/m/country/br/delete", {})).status).toBe(302);
+    expect((await root.post("/admin/m/country/br/delete", {})).status).toBe(404);
+
+    await panel.rows(CountryModel).create({ code: "uy", name: "Uruguay" });
+    const select = async (ids: string[]): Promise<string> => {
+      const fields = { action: "delete", ids };
+      const response = await root.post("/admin/m/country/bulk", fields);
+      return root.page(response.headers.get("location") as string);
+    };
+    const some = await select(["uy", "br"]);
+    expect(some).toContain("Deleted 1 record.");
+    expect(some).toContain("tempest-admin-messages__item--success");
+    const none = await select(["uy", "br"]);
+    expect(none).toContain("Deleted 0 records.");
+    expect(none).toContain("tempest-admin-messages__item--warning");
+  });
+});
+
 describe("a delete the database refuses", () => {
   beforeEach(async () => {
     await panel.engine.session().raw("PRAGMA foreign_keys = ON").all();

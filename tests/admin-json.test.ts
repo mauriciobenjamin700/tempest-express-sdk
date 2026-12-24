@@ -128,6 +128,22 @@ describe("admin router", () => {
     expect((await json("/admin/widgets/missing")).status).toBe(404);
   });
 
+  it("answers 404 to a write on a record that is not there", async () => {
+    const patched = await json("/admin/widgets/nope", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Ghost" }),
+    });
+    expect(patched.status).toBe(404);
+    expect((await json("/admin/widgets/nope")).status).toBe(404);
+
+    const remove = () => json("/admin/widgets/1", { method: "DELETE" });
+    expect((await remove()).status).toBe(204);
+    const again = await remove();
+    expect(again.status).toBe(404);
+    expect(await again.json()).toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("validates create input (422)", async () => {
     const res = await json("/admin/widgets", {
       method: "POST",

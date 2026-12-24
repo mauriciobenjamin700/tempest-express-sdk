@@ -48,6 +48,23 @@ function requireResource(site: AdminJsonSite, name: string): AdminJsonResource {
 }
 
 /**
+ * Read a record or raise 404.
+ *
+ * The write callbacks return nothing that tells a missing record from a changed
+ * one, so a write reads the record first instead of answering that it worked.
+ *
+ * @param resource - The resource.
+ * @param id - The record's identity, from the URL.
+ * @returns The record.
+ * @throws {NotFoundException} When the resource has no such record.
+ */
+async function requireRecord(resource: AdminJsonResource, id: string): Promise<unknown> {
+  const record = await resource.get(id);
+  if (record === null) throw new NotFoundException({ message: "Record not found" });
+  return record;
+}
+
+/**
  * Build the admin router.
  *
  * @param site - The registered {@link AdminJsonSite}.
@@ -98,9 +115,7 @@ export function makeAdminJsonRouter(
 
   router.get(`${prefix}/:resource/:id`, async (req, res) => {
     const resource = requireResource(site, req.params.resource);
-    const record = await resource.get(req.params.id);
-    if (record === null) throw new NotFoundException({ message: "Record not found" });
-    res.json(record);
+    res.json(await requireRecord(resource, req.params.id));
   });
 
   router.post(`${prefix}/:resource`, async (req, res) => {
@@ -114,12 +129,14 @@ export function makeAdminJsonRouter(
     const resource = requireResource(site, req.params.resource);
     if (!resource.update) throw methodNotAllowed("update");
     const data = resource.updateSchema ? resource.updateSchema.parse(req.body) : req.body;
+    await requireRecord(resource, req.params.id);
     res.json(await resource.update(req.params.id, data));
   });
 
   router.delete(`${prefix}/:resource/:id`, async (req, res) => {
     const resource = requireResource(site, req.params.resource);
     if (!resource.remove) throw methodNotAllowed("remove");
+    await requireRecord(resource, req.params.id);
     await resource.remove(req.params.id);
     res.status(204).end();
   });

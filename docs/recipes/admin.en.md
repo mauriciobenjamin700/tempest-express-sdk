@@ -200,7 +200,9 @@ const app = await createApp({
     required-field validation and per-field errors re-rendered in the form. A
     write the **database** refuses (unique, FK, `NOT NULL`) comes back the same
     way: `400` with the message at the top of the form, never `500`. A refused
-    delete, single or in bulk, comes back as a banner on the page.
+    delete, single or in bulk, comes back as a banner on the page. Deleting a row
+    that is no longer there is a `404`, and a bulk action reports the rows it
+    really changed.
 
 !!! info "What a save writes"
     - **Only what changed.** A field that comes back the way it was rendered is

@@ -201,7 +201,9 @@ const app = await createApp({
     validação de obrigatórios e erro por campo re-renderizado no formulário.
     Escrita que o **banco** recusa (unique, FK, `NOT NULL`) volta pelo mesmo
     caminho: `400` com a mensagem no topo do form, nunca `500`. Uma exclusão
-    recusada, avulsa ou em massa, volta como aviso na página.
+    recusada, avulsa ou em massa, volta como aviso na página. Excluir uma linha
+    que não existe mais é `404`, e a ação em massa informa quantas linhas de fato
+    mudou.
 
 !!! info "O que um save grava"
     - **Só o que mudou.** Campo que volta do jeito que foi mostrado fica fora do

@@ -82,11 +82,15 @@ const app = await createApp({
 | `GET` | `/admin/:resource` | Lista paginada (`?page=&pageSize=` + filtros) |
 | `GET` | `/admin/:resource/:id` | Detalhe (404 se ausente) |
 | `POST` | `/admin/:resource` | Cria (valida `createSchema`) |
-| `PATCH` | `/admin/:resource/:id` | Atualiza (valida `updateSchema`) |
-| `DELETE` | `/admin/:resource/:id` | Remove (204) |
+| `PATCH` | `/admin/:resource/:id` | Atualiza (valida `updateSchema`; 404 se não existir) |
+| `DELETE` | `/admin/:resource/:id` | Remove (204; 404 se não existir) |
 
 Operação de escrita ausente no recurso → **405**; recurso desconhecido → **404**;
 payload inválido → **422**.
+
+`PATCH` e `DELETE` chamam o `get` do recurso antes da escrita: `update` e `remove`
+não dizem se o registro existia, e uma exclusão que não excluiu nada não pode
+responder que deu certo.
 
 ## Recapitulando
 

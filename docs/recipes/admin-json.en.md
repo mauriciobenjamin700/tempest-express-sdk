@@ -83,11 +83,15 @@ const app = await createApp({
 | `GET` | `/admin/:resource` | Paginated list (`?page=&pageSize=` + filters) |
 | `GET` | `/admin/:resource/:id` | Detail (404 when absent) |
 | `POST` | `/admin/:resource` | Create (validates `createSchema`) |
-| `PATCH` | `/admin/:resource/:id` | Update (validates `updateSchema`) |
-| `DELETE` | `/admin/:resource/:id` | Delete (204) |
+| `PATCH` | `/admin/:resource/:id` | Update (validates `updateSchema`; 404 when absent) |
+| `DELETE` | `/admin/:resource/:id` | Delete (204; 404 when absent) |
 
 A missing write op on the resource → **405**; unknown resource → **404**;
 invalid payload → **422**.
+
+`PATCH` and `DELETE` call the resource's `get` before the write: `update` and
+`remove` do not say whether the record was there, and a delete that deleted
+nothing must not answer that it worked.
 
 ## Recap
 
