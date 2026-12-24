@@ -57,6 +57,16 @@ res.setHeader("Content-Disposition", buildContentDisposition("relatório.pdf"));
 res.send(await storage.read("docs/relatorio.pdf"));
 ```
 
+!!! warning "A chave não sai da raiz"
+    `save`, `read` e `delete` recusam, com `ValidationException` (`422`), a chave
+    que sai de `root`: `..`, caminho absoluto, byte nulo ou link simbólico que
+    aponta para fora. Se você liga uma pasta da raiz a outro disco com um link,
+    monte o disco ali em vez de usar o link.
+
+!!! info "`url()` já vem codificada"
+    `storage.url("docs/nota #1.pdf")` devolve `/docs/nota%20%231.pdf`, nos dois
+    backends. Passe a chave como ela é; codificar antes codifica duas vezes.
+
 ### S3 / MinIO
 
 `S3UploadStorage` implementa a mesma interface sobre o cliente `minio` (peer

@@ -199,7 +199,40 @@ const app = await createApp({
     `datetime-local` / date / time / `select` for enums / JSON textarea — with
     required-field validation and per-field errors re-rendered in the form. A
     write the **database** refuses (unique, FK, `NOT NULL`) comes back the same
-    way: `400` with the message at the top of the form, never `500`.
+    way: `400` with the message at the top of the form, never `500`. A refused
+    delete, single or in bulk, comes back as a banner on the page. Deleting a row
+    that is no longer there is a `404`, and a bulk action reports the rows it
+    really changed.
+
+!!! info "What the operator reads when the database refuses"
+    The driver's reason, in one line: `The database refused this order: duplicate
+    key value violates unique constraint "order_reference_key" (reference)`. It
+    names the constraint and the column when the driver does, and never the SQL or
+    its parameters, on the forms, the banners, the inlines and the import report.
+    The full error, statement included, goes to the server log as `Admin write
+    refused`.
+
+    An error your own code throws from a hook or a repository is shown with your
+    words: `throw new ConflictException({ message: "Reference already in use" })`.
+
+!!! info "What a save writes"
+    - **Only what changed.** A field that comes back the way it was rendered is
+      left out of the update. Saving an untouched form writes nothing, and a
+      control that cannot show the whole value — the seconds of a datetime, a
+      `NULL` boolean — does not round it.
+    - **Dates and times are in UTC**, and the label says so:
+      `Starts At (UTC)`. A text with no time zone is read as UTC, wherever the
+      server runs.
+    - **A blank field is `NULL`** in a column that accepts it. In a `NOT NULL`
+      column with a default the database fills in (`now()`), the create form
+      leaves the column out; a default the form did show, once cleared, is
+      asked for again.
+    - **JSON and array** columns are edited as JSON text, and **binary** ones as
+      base64. A JSON string keeps its quotes: `"text"`.
+    - **The primary key**, whatever it is called, is typed in the create form when
+      the database does not number it, and is not a field when editing. With an
+      `identityField` other than `id`, the value goes into the URL encoded, so a key
+      may hold `/`, `?` or `#`.
 
 ## 4. Second factor (optional)
 
@@ -348,11 +381,25 @@ The CSV follows RFC 4180 (doubled quotes, a field quoted when it carries a
 comma, quote or newline) and the JSON is an array of column→value objects.
 `Date` becomes ISO, `bigint` a decimal string, binary base64.
 
+!!! info "A text that looks like a formula leaves with an apostrophe"
+    A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@`, so whoever
+    can write a name into the table could run a formula on the machine of the
+    operator who opens the file. In the CSV, a text that starts with one of those
+    characters, a tab or a carriage return gets a `'` in front, which is how a
+    spreadsheet marks a cell as text. Numeric columns are left alone, and the JSON
+    has the value as stored. The admin's import removes the `'` again; a script of
+    yours that reads the CSV has to do the same, or read the JSON.
+
 !!! danger "The cap is there for a reason"
     An export is a full table scan streamed to a browser.
     `makeAdminRouter(site, { exportMaxRows: 5000 })` bounds how many rows leave
     (default `5000`) — it is what keeps a curious click on a large table from
     becoming an outage. Raise it deliberately.
+
+    Rows are read and sent 500 at a time, so the process does not grow with the
+    file. If the database goes away midway the download fails, instead of ending
+    short and looking complete. On MySQL, sorting by a `real`, `enum` or `bigint`
+    column reads everything at once, up to the cap.
 
 ## 8. Foreign-key select
 
@@ -374,9 +421,13 @@ site.register(
 );
 ```
 
-A foreign key to an **unregistered** table stays a text input — an empty
-dropdown would be worse than the raw field. Options are capped at 1000 rows;
-past that the target table wants a search box, not a list.
+A foreign key to an **unregistered** table, or to one the operator may not view
+(section 9), stays a text input — an empty dropdown would be worse than the raw
+field.
+
+Options come in the order of their labels and stop at the first 1000. When there
+are more, the list ends with `Only the first 1000 are listed.`, and the target
+table wants a search box (section 15), not a list.
 
 ## 9. Role-based access control
 
@@ -405,6 +456,21 @@ allow. And the panel never shows a door that answers an error — a model withou
 `VIEW` disappears from the sidebar and the dashboard, an action without
 permission drops out of the bulk dropdown, and the **+ New**, **Edit** and
 **Delete** buttons appear only when the policy allows them.
+
+The same goes for the pages of **other** models. A model without `VIEW` behaves
+there as if it were not registered: the foreign key pointing at it becomes a
+plain text field, in the form and in the filter, with no dropdown, no autocomplete
+and no label; its inline and its audit timeline are not shown. In an editable
+inline, changing a row needs `EDIT` on the child, adding one needs `CREATE` and
+removing one needs `DELETE`.
+
+!!! danger "The policy covers models, and only models"
+    The **SQL console**, the **logs** page and the **tasks** page do not consult
+    the `accessPolicy`. Once enabled, any operator who can sign in reaches them,
+    whatever their role — and the console reads the tables of the models you
+    denied. Enable them only when every operator may use them, or mount a second
+    `makeAdminRouter` with its own `prefix` and an `authBackend` that lets only the
+    right people in.
 
 !!! info "404 and 403 mean different things"
     A disabled flag answers **404** — that view does not exist in this panel. A
@@ -514,8 +580,8 @@ site.register(
 Clicking a tab applies `?lens=<slug>`. A lens's filters are **ANDed** with
 whatever the operator typed, so search and filters keep working on top of it;
 the lens ordering holds until the operator clicks a column header. The **All**
-tab returns to the unfiltered list, and `lens` travels through the pagination,
-sorting and export links.
+tab returns to the list without a preset, and `lens` travels through the search and
+filter form and the pagination, sorting and export links.
 
 ## 13. File and image uploads
 
@@ -538,7 +604,10 @@ site.register(
 - The form becomes `multipart/form-data` on its own when an upload field exists.
 - **Create**: a file is required only when the column is `NOT NULL` with no default.
 - **Edit**: no new file keeps the current one (the form shows `Current: …`); a
-  new file replaces it.
+  new file replaces it in the column. The previous file stays in the storage: the
+  panel cannot know who else points at it.
+- The file is stored **after** the form validates. If the database then refuses
+  the row, the file is removed, so a rejected form leaves nothing behind.
 - The column stores the storage **key** (`<slug>/<field>/<uuid>.<ext>`); use the
   `uploadStorage` to serve or download it later.
 
@@ -551,7 +620,8 @@ site.register(
 
 !!! danger "Upload cap"
     `makeAdminRouter(site, { maxUploadBytes })` bounds what is accepted (default
-    10 MB). A file over the cap comes back as a form error with nothing written.
+    10 MB), for each file and for each text field of the same form. What goes over
+    the cap comes back as a form error with nothing written.
     Files are buffered in memory — which is what a panel needs (an operator
     attaching a document), not a streaming ingest path.
 
@@ -572,12 +642,21 @@ site.register(new AdminModel({ model: OrderModel, canImport: true }));
 The file is UTF-8 with a header row; unknown columns are ignored and the
 recognised ones are the same the form edits. Every row goes through the same
 coercion and validation as the form, and the ones that fail come back in a table
-with the **spreadsheet row number** (starting at 2, since row 1 is the header)
-and the reason. The ones that pass are created — a partial import is a normal
+with the **spreadsheet row number** (starting at 2, since row 1 is the header,
+and counting blank rows, which are skipped) and the reason. The ones that pass are created — a partial import is a normal
 outcome, not an error.
 
+A file says nothing about a column it does not have, so that column keeps its
+default. A blank cell is `NULL`, or the default in a column that cannot be
+`NULL`. In a boolean column, `true`/`yes`/`on`/`1` and `false`/`no`/`off`/`0` are
+read, in any case; another word is an error on that row, not "no".
+
+A CSV exported by the admin imports back into the same values, including the texts
+the export protected with a `'`.
+
 !!! tip "The parser follows RFC 4180"
-    A quoted field may contain commas, newlines and doubled quotes, and the BOM
+    A quoted field may contain commas, newlines and doubled quotes, a quote that is
+    never closed is an error naming the row where it opened, and the BOM
     Excel writes is stripped — without that the first column name would never
     match. An import that mangles exactly the rows someone took the trouble to
     quote is worse than no import.
@@ -639,10 +718,14 @@ single submit that creates, edits and deletes at once.
 - An editable formset needs the child model **registered on the same site** with
   `canEdit`; `canDelete` (on the inline **and** the child admin) adds the
   per-row delete checkbox.
-- A blank add row with every field empty is skipped — submitting the formset
-  without filling the extra row does not create an empty child.
+- The add row appears when the operator may create the child and the formset has
+  every column a new child requires; a required upload or autocomplete does not
+  fit in it, so there the **Add** button is the way.
+- An add row left as it came, defaults included, is skipped — submitting the
+  formset without filling the extra row does not create an empty child.
 - A row that fails validation comes back with what the operator typed plus the
-  per-field error, while the other rows in the same submit are saved.
+  per-field error, while the other rows in the same submit are saved and stay on
+  the page next to it.
 
 !!! danger "The parent foreign key stays out of the formset"
     The column pointing at the parent is not offered as a field: a row's parent
@@ -656,7 +739,8 @@ single submit that creates, edits and deletes at once.
     table.
 
 !!! info "Row cap"
-    The block renders at most 50 children and says how many exist in total. A
+    The block renders the 50 oldest children (by `createdAt`; without that column,
+    the first 50 by primary key) and says how many exist in total. A
     parent with more than that wants the child's own list view with a filter,
     not a giant formset on the parent's page.
 
@@ -745,10 +829,34 @@ groups keywords: `read`, `insert`, `update`, `delete`, `ddl`, `drop` (`DROP` and
 statement the parser **cannot** understand lands in `admin` on purpose: a
 construct nobody anticipated needs the most privileged capability, not the least.
 
+What counts is what the statement **does**, not its first word, both for the
+policy and for the audit trail:
+
+| Statement | Needs |
+| --- | --- |
+| `WITH d AS (DELETE FROM users … RETURNING id) SELECT * FROM d` | `read` + `delete` |
+| `SELECT * INTO copied FROM users` | `read` + `ddl` |
+| `INSERT … ON CONFLICT … DO UPDATE`, `ON DUPLICATE KEY UPDATE`, `REPLACE` | `insert` + `update` |
+| `COPY …`, `EXPLAIN …`, `DO $$ … $$` (the parser does not read them) | `admin` |
+| `SELECT … INTO OUTFILE` (MySQL) | `read` + `admin` |
+| `SELECT setval(…)`, `set_config(…)`, `pg_terminate_backend(…)`, `lo_export(…)`, `dblink(…)`, `query_to_xml(…)` and other built-ins that act on the server | `read` + `admin` |
+
+!!! info "A read-only console runs in a read-only transaction"
+    A function **you** created can write under any name, and no list of names
+    covers that. So, on PostgreSQL and MySQL, when the policy grants only `read`
+    and you did not pass a `run`, the statement runs inside a `READ ONLY`
+    transaction and the database itself refuses the write. SQLite has no such
+    transaction. With your own `run`, the connection is yours: open it with the
+    restricted role above.
+
 Other guards: `requireWhereOnWrites` (default `true`) refuses an `UPDATE`/`DELETE`
-with no `WHERE`; `allowTables`/`denyTables` restrict the tables — with an allow
-list, a statement naming no table at all is refused too, so `allowTables` fails
-closed; `maxRows` (default 200) bounds what comes back to the browser.
+with no `WHERE`, inside a CTE too — and a `WHERE` that reads no column
+(`WHERE true`, `WHERE 1 = 1`) limits nothing, so it counts as none;
+`allowTables`/`denyTables` restrict the tables
+— with an allow list, a statement naming no table at all is refused too, so
+`allowTables` fails closed, and with a deny list a statement the parser cannot
+read is refused, because its tables are unknown; `maxRows` (default 200) bounds
+what comes back to the browser.
 
 **Every attempt** — allowed or refused — reaches `onAudit` with the SQL, the
 operator, the verdict, the reason, the duration and the row count. A hook that

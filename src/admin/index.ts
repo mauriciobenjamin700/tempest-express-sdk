@@ -159,13 +159,14 @@ export {
   adminThemeCss,
   resolveAdminTheme,
 } from "@/admin/theme";
+export { parseCsv } from "@/admin/csv";
+export { groupInlineSubmission } from "@/admin/inlineForm";
+
 export {
   type AdminRouterOptions,
   type AdminSqlConsoleOptions,
   type AdminTasksOptions,
-  groupInlineSubmission,
   makeAdminRouter,
-  parseCsv,
 } from "@/admin/router";
 
 export {

@@ -24,7 +24,7 @@ import {
 app.get("/files/:name", async (req, res, next) => {
   try {
     const path = resolveDownloadPath("/srv/uploads", req.params.name);
-    await sendFileDownload(req, res, path, { inline: false }); // 200 ou 206
+    await sendFileDownload(req, res, path, { inline: false }); // 200, 206 ou 416
   } catch (err) {
     next(err);
   }
@@ -41,8 +41,28 @@ força o download (`attachment`). O nome cai para o basename do arquivo.
 
 !!! danger "Sempre resolva caminhos vindos do cliente com `resolveDownloadPath`"
     Concatenar `req.params` num caminho abre porta para `../../etc/passwd`.
-    `resolveDownloadPath(root, rel)` normaliza e lança se o resultado escapar da
-    raiz.
+    `resolveDownloadPath(root, rel, subdir?)` recusa tudo o que sai da raiz: `..`,
+    caminho absoluto, byte nulo e link simbólico que aponta para fora. O
+    `subdir` passa pela mesma verificação.
+
+!!! info "O que o cliente recebe para cada `Range`"
+    | O header | A resposta |
+    | --- | --- |
+    | `bytes=2-5`, `bytes=2-`, `bytes=-3` | `206` com aquele pedaço e `Content-Range: bytes 2-5/10` |
+    | `bytes=10-` num arquivo de 10 bytes | `416` com `Content-Range: bytes */10` |
+    | Malformado, em outra unidade, ou com vários intervalos | `200` com o arquivo inteiro |
+
+    O `416` também passa pelo `next(err)`, com o código `RANGE_NOT_SATISFIABLE`.
+    `Range` só vale em `GET`.
+
+!!! info "O que o cliente recebe quando não há arquivo"
+    Caminho que sai da raiz, arquivo que não existe e diretório respondem o mesmo
+    `404` (`NotFoundException`), sem dizer qual foi o caso. Por isso o
+    `next(err)` da receita importa: é ele que transforma a recusa em resposta.
+
+    Cliente que cancela o download no meio não é erro: o arquivo é fechado e a
+    promise resolve. Falha de disco no meio da transferência derruba a conexão e
+    rejeita a promise, porque um `200` já enviado não volta atrás.
 
 ---
 
@@ -129,6 +149,10 @@ app.use(
 `GET /logs?source=all&page=1&pageSize=50`. `source` ∈ `all` / `debug` / `info` /
 `warning` / `error` / `500`. Devolve `{ items, total, page, pageSize, pages }`;
 combine com `logEntrySchema` para tipar cada item.
+
+`source=all` junta os arquivos numa linha do tempo só, pela data do campo
+`timestamp` de cada registro. Um registro sem `timestamp` fica ao lado do vizinho
+que está antes dele no arquivo.
 
 ---
 

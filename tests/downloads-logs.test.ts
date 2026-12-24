@@ -8,6 +8,7 @@ import {
   JSONLogger,
   configureFileLogging,
   makeLogsRouter,
+  readLogEntries,
   resolveDownloadPath,
   sendBytesDownload,
   sendFileDownload,
@@ -99,6 +100,74 @@ describe("configureFileLogging", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+describe("reading several log files as one", () => {
+  /** Write raw lines to a log file. */
+  function lines(dir: string, file: string, entries: unknown[]): void {
+    writeFileSync(
+      join(dir, file),
+      entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""),
+    );
+  }
+
+  it("orders `all` by time, not by file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "logs-"));
+    lines(dir, "info.log", [
+      { message: "morning", timestamp: "2026-12-24T10:00:00.000Z" },
+      { message: "no clock" },
+      { message: "noon", timestamp: "2026-12-24T12:00:00.000Z" },
+    ]);
+    lines(dir, "error.log", [
+      { message: "last year", timestamp: "2025-01-01T00:00:00.000Z" },
+      { message: "eleven", timestamp: "2026-12-24T11:00:00.000Z" },
+    ]);
+    const app = express();
+    app.use(makeLogsRouter({ dir }));
+    const base = await boot(app);
+    const body = (await (await fetch(`${base}/logs`)).json()) as {
+      items: { message: string }[];
+    };
+    expect(body.items.map((item) => item.message)).toEqual([
+      "noon",
+      "eleven",
+      "no clock",
+      "morning",
+      "last year",
+    ]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("skips a line that is JSON but not a record", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "logs-"));
+    lines(dir, "info.log", [null, 42, "text", [1], { message: "real" }]);
+    expect(await readLogEntries(dir, "all")).toEqual([{ message: "real" }]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reads a page number that is not a whole number as one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "logs-"));
+    lines(dir, "info.log", [{ message: "a" }, { message: "b" }, { message: "c" }]);
+    const app = express();
+    app.use(makeLogsRouter({ dir }));
+    const base = await boot(app);
+    for (const [query, page, pageSize, count] of [
+      ["page=1.5&pageSize=2.9", 1, 2, 2],
+      ["page=Infinity&pageSize=Infinity", 1, 50, 3],
+      ["page=-3&pageSize=-1", 1, 1, 1],
+    ] as const) {
+      const body = (await (await fetch(`${base}/logs?${query}`)).json()) as {
+        items: unknown[];
+        page: number;
+        pageSize: number;
+      };
+      expect(body, query).toMatchObject({ page, pageSize });
+      expect(body.items, query).toHaveLength(count);
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.todo("orders the records JSONLogger writes, once the file sink stamps them");
 });
 
 describe("makeLogsRouter", () => {

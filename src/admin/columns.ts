@@ -30,6 +30,8 @@ export type AdminWidget =
 export interface AdminSelectOption {
   value: string;
   label: string;
+  /** Shown, and not to be chosen: a note about the options rather than one of them. */
+  disabled?: boolean;
 }
 
 /** The widget a column maps to, plus the attributes that render it. */
@@ -76,7 +78,8 @@ export function adminColumns(model: ModelClass): Record<string, Column<unknown>>
  *
  * `json` is matched before anything else because a JSON column carries no
  * useful scalar type, and `enum` is matched before the string kinds so its
- * members become a dropdown rather than a free-text input.
+ * members become a dropdown rather than a free-text input. An `array` is edited
+ * as JSON too: joined with commas it cannot be told apart from a single text.
  *
  * @param column - The column to inspect.
  * @returns The widget, its `number` step (or `null`) and its `select` options.
@@ -91,6 +94,7 @@ export function widgetForColumn(column: Column<unknown>): WidgetSpec {
 
   switch (kind) {
     case "json":
+    case "array":
       return plain("json");
     case "boolean":
       return plain("checkbox");
@@ -128,15 +132,28 @@ export function widgetForColumn(column: Column<unknown>): WidgetSpec {
   }
 }
 
+/** Column kinds a database can number by itself. */
+const INTEGER_KINDS: ReadonlySet<string> = new Set(["smallint", "integer", "bigint"]);
+
 /**
  * Whether a column may be left blank on submit — it is nullable, carries a
- * default, or is the primary key the database fills in.
+ * default, or is a primary key the database fills in.
+ *
+ * A text primary key with no default is filled in by nobody. It has to be asked
+ * for, because SQLite would otherwise accept the row with a `NULL` key.
  *
  * @param column - The column to inspect.
  * @returns `true` when the field is optional.
  */
 export function isColumnOptional(column: Column<unknown>): boolean {
-  return !column.flags.notNull || column.flags.hasDefault || column.flags.primaryKey;
+  if (column.flags.primaryKey) {
+    return (
+      column.defaultValue !== null ||
+      column.identityMode !== null ||
+      INTEGER_KINDS.has(column.type.kind)
+    );
+  }
+  return !column.flags.notNull || column.flags.hasDefault;
 }
 
 /**
@@ -196,4 +213,16 @@ export function foreignKeyTable(column: Column<unknown>): string | null {
 export function isSearchableColumn(column: Column<unknown>): boolean {
   const { kind } = column.type;
   return kind === "varchar" || kind === "text" || kind === "char";
+}
+
+/**
+ * Whether the list can be ordered by a column.
+ *
+ * PostgreSQL defines no order for `json`, so `ORDER BY` on one is an error.
+ *
+ * @param column - The column to inspect.
+ * @returns `false` for JSON columns.
+ */
+export function isSortableColumn(column: Column<unknown>): boolean {
+  return column.type.kind !== "json";
 }

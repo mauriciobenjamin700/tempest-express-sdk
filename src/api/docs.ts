@@ -41,6 +41,14 @@ export const DEFAULT_DOCS_FAVICON =
 export const REDOC_CDN_URL =
   "https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js";
 
+/**
+ * How the renderer bundle is sent. `sendFile` refuses, with a `404`, any path that
+ * has a dot folder in it, and pnpm keeps every package under `node_modules/.pnpm`.
+ * The path comes from the resolver or from the caller, never from the request, so
+ * there is nothing to hide.
+ */
+const BUNDLE_SEND_OPTIONS = { dotfiles: "allow" } as const;
+
 /** Path the `redoc` package publishes its standalone browser bundle at. */
 const REDOC_BUNDLE_SPECIFIER = "redoc/bundles/redoc.standalone.js";
 
@@ -420,7 +428,7 @@ export function mountRedoc(
     const bundlePath = options.bundlePath ?? resolveRedocBundle();
     if (bundlePath !== null && bundlePath !== undefined) {
       app.get(bundleRoute, (_req, res) => {
-        res.sendFile(bundlePath);
+        res.sendFile(bundlePath, BUNDLE_SEND_OPTIONS);
       });
       scriptUrl = bundleRoute;
     } else if (source === "local") {

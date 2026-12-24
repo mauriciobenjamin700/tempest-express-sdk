@@ -9,6 +9,7 @@
  */
 
 import type { Readable } from "node:stream";
+import { encodeKeyForUrl } from "@/storage/keys";
 import type { SaveOptions, UploadResult, UploadStorage } from "@/storage/local";
 
 /** Minimal MinIO/S3 client surface used by {@link S3UploadStorage}. */
@@ -127,6 +128,6 @@ export class S3UploadStorage implements UploadStorage {
 
   url(key: string): string {
     const base = this.publicBaseUrl.replace(/\/$/, "");
-    return base ? `${base}/${this.bucket}/${key}` : `/${this.bucket}/${key}`;
+    return `${base}/${this.bucket}/${encodeKeyForUrl(key)}`;
   }
 }

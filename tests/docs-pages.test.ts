@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   DEFAULT_DOCS_FAVICON,
   REDOC_CDN_URL,
@@ -84,6 +87,21 @@ describe("redoc bundle source", () => {
     expect(bundle.status).toBe(200);
     expect(bundle.headers.get("content-type")).toContain("javascript");
     expect((await bundle.text()).length).toBeGreaterThan(100_000);
+  });
+
+  it("serves a bundle that lives under a dot folder, as pnpm lays it out", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "redoc-"));
+    const bundlePath = join(folder, ".pnpm", "redoc.standalone.js");
+    mkdirSync(join(folder, ".pnpm"));
+    writeFileSync(bundlePath, "window.Redoc = {};");
+    const app = express();
+    mountRedoc(app, "/redoc", "/openapi.json", { bundlePath });
+    const base = await serve(app);
+
+    const bundle = await fetch(`${base}/redoc/assets/redoc.standalone.js`);
+    expect(bundle.status).toBe(200);
+    expect(await bundle.text()).toBe("window.Redoc = {};");
+    rmSync(folder, { recursive: true, force: true });
   });
 
   it("uses the CDN only when asked", async () => {

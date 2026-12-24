@@ -31,7 +31,7 @@ export interface LogsRouterOptions {
  *
  * @param dir - The log directory.
  * @param source - The selector.
- * @returns Absolute paths, newest-first order applied by the caller.
+ * @returns Absolute paths.
  */
 function filesFor(dir: string, source: LogSource): string[] {
   if (source === "500") return [join(dir, HTTP_500_LOG_FILE)];
@@ -48,7 +48,7 @@ function filesFor(dir: string, source: LogSource): string[] {
  *
  * @param dir - The log directory.
  * @param source - Which file(s) to read.
- * @returns The parsed records, in file order (oldest first).
+ * @returns The parsed records, oldest first across every file read.
  */
 export async function readLogEntries(
   dir: string,
@@ -57,25 +57,80 @@ export async function readLogEntries(
   return await readEntries(filesFor(dir, source));
 }
 
+/**
+ * Read a record's moment, in epoch milliseconds.
+ *
+ * @param record - The parsed record.
+ * @returns The time, or `null` when it carries no usable `timestamp`.
+ */
+function timeOf(record: Record<string, unknown>): number | null {
+  const time =
+    typeof record.timestamp === "string" ? Date.parse(record.timestamp) : Number.NaN;
+  return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * Read every file and merge the records into one timeline.
+ *
+ * Each level has its own file, so reading them one after the other groups the
+ * records by severity: an error from last year would sit above the info record
+ * of a minute ago. A record without a timestamp takes the time of the one before
+ * it in its file, which keeps it next to its neighbours.
+ *
+ * @param files - The files to read; a missing one contributes nothing.
+ * @returns The records, oldest first.
+ */
 async function readEntries(files: string[]): Promise<Record<string, unknown>[]> {
-  const entries: Record<string, unknown>[] = [];
+  const entries: { time: number; record: Record<string, unknown> }[] = [];
   for (const file of files) {
     let content: string;
     try {
       content = await readFile(file, "utf8");
     } catch {
-      continue; // missing file — skip
+      continue;
     }
+    let time = Number.NEGATIVE_INFINITY;
     for (const line of content.split("\n")) {
-      if (!line.trim()) continue;
-      try {
-        entries.push(JSON.parse(line) as Record<string, unknown>);
-      } catch {
-        // Skip a single corrupt line rather than failing the endpoint.
-      }
+      const record = parseRecord(line);
+      if (record === null) continue;
+      time = timeOf(record) ?? time;
+      entries.push({ time, record });
     }
   }
-  return entries;
+  return entries
+    .sort((left, right) => (left.time === right.time ? 0 : left.time - right.time))
+    .map((entry) => entry.record);
+}
+
+/**
+ * Parse one log line.
+ *
+ * @param line - The raw line.
+ * @returns The record, or `null` when the line is blank, is not valid JSON, or
+ *   is JSON that is not an object — every reader expects fields.
+ */
+function parseRecord(line: string): Record<string, unknown> | null {
+  if (line.trim() === "") return null;
+  try {
+    const parsed: unknown = JSON.parse(line);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read a query parameter as a whole number of at least one.
+ *
+ * @param value - The raw query value.
+ * @param fallback - The value when it is absent, zero or not a number.
+ * @returns The number.
+ */
+function wholeNumber(value: unknown, fallback: number): number {
+  return Math.max(1, Number.parseInt(String(value), 10) || fallback);
 }
 
 /**
@@ -101,12 +156,11 @@ export function makeLogsRouter(options: LogsRouterOptions): Router {
       });
       return;
     }
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const pageSize = Math.min(500, Math.max(1, Number(req.query.pageSize) || 50));
+    const page = wholeNumber(req.query.page, 1);
+    const pageSize = Math.min(500, wholeNumber(req.query.pageSize, 50));
 
     readEntries(filesFor(options.dir, source))
       .then((entries) => {
-        // Newest first when a timestamp is present; else keep file order reversed.
         entries.reverse();
         const total = entries.length;
         const start = (page - 1) * pageSize;

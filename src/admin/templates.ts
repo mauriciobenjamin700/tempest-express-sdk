@@ -12,6 +12,7 @@
  */
 
 import type { BulkActionOption } from "@/admin/actions";
+import type { AdminSelectOption } from "@/admin/columns";
 import type { AdminFormField } from "@/admin/forms";
 import type { AdminSession } from "@/admin/session";
 import type { AdminSite } from "@/admin/site";
@@ -420,7 +421,7 @@ export interface AdminFilterView {
   /** Upper bound for a `daterange` control. */
   valueTo: string;
   /** Options for a `select` control. */
-  options: { value: string; label: string; selected: boolean }[];
+  options: (AdminSelectOption & { selected: boolean })[];
 }
 
 /** A clickable column header's sort state. */
@@ -457,6 +458,12 @@ export interface AdminListView {
   searchValue: string;
   /** Filter controls. */
   filters: AdminFilterView[];
+  /**
+   * What the filter form has to send along besides its own controls: the lens and
+   * the ordering. A `GET` form replaces the whole query string, so anything left
+   * out of it is lost when the operator clicks Apply.
+   */
+  carried?: Record<string, string>;
   /** Sort state per column key. */
   sort: Record<string, AdminSortView>;
   /** URL of the create form, or `null` when creation is disabled. */
@@ -476,6 +483,19 @@ export interface AdminListView {
 }
 
 /**
+ * Render one option of a dropdown.
+ *
+ * @param option - The option.
+ * @param selected - Whether it is the current one. A disabled option never is, even
+ *   when nothing is chosen yet and its empty value looks like that.
+ * @returns The option's markup.
+ */
+function renderOption(option: AdminSelectOption, selected: boolean): string {
+  const state = option.disabled ? " disabled" : selected ? " selected" : "";
+  return `<option value="${escapeHtml(option.value)}"${state}>${escapeHtml(option.label)}</option>`;
+}
+
+/**
  * Render one filter control.
  *
  * @param filter - The filter view model.
@@ -485,10 +505,7 @@ function renderFilter(filter: AdminFilterView): string {
   const name = `filter_${filter.field}`;
   if (filter.kind === "select") {
     const options = filter.options
-      .map(
-        (option) =>
-          `<option value="${escapeHtml(option.value)}"${option.selected ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
-      )
+      .map((option) => renderOption(option, option.selected))
       .join("");
     return `<label><span>${escapeHtml(filter.label)}</span><select name="${escapeHtml(name)}"><option value="">— any —</option>${options}</select></label>`;
   }
@@ -577,6 +594,12 @@ export function renderListPage(context: AdminRenderContext, view: AdminListView)
     <form method="get" class="tempest-admin-list__filters">
       ${view.searchable ? `<input type="search" name="q" value="${escapeHtml(view.searchValue)}" placeholder="Search…" aria-label="Search">` : ""}
       ${view.filters.map(renderFilter).join("")}
+      ${Object.entries(view.carried ?? {})
+        .map(
+          ([name, value]) =>
+            `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`,
+        )
+        .join("")}
       ${hasControls ? '<button type="submit">Apply</button>' : ""}
     </form>
     <div class="tempest-admin-list__actions">
@@ -755,6 +778,7 @@ function renderInlineCell(field: AdminFormField): string {
   const required = field.required ? " required" : "";
   const name = escapeHtml(field.name);
   const value = escapeHtml(field.value);
+  if (field.locked === true) return value;
 
   let control: string;
   switch (field.widget) {
@@ -768,10 +792,7 @@ function renderInlineCell(field: AdminFormField): string {
     case "select": {
       const blank = field.required ? "" : '<option value="">— none —</option>';
       const options = field.options
-        .map(
-          (option) =>
-            `<option value="${escapeHtml(option.value)}"${option.value === field.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
-        )
+        .map((option) => renderOption(option, option.value === field.value))
         .join("");
       control = `<select name="${name}"${required}>${blank}${options}</select>`;
       break;
@@ -989,10 +1010,7 @@ function renderFormField(field: AdminFormField): string {
     case "select": {
       const blank = field.required ? "" : '<option value="">— none —</option>';
       const options = field.options
-        .map(
-          (option) =>
-            `<option value="${escapeHtml(option.value)}"${option.value === field.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
-        )
+        .map((option) => renderOption(option, option.value === field.value))
         .join("");
       control = `<label><span>${label}${field.required ? " *" : ""}</span><select name="${name}"${required}>${blank}${options}</select></label>`;
       break;
@@ -1149,9 +1167,9 @@ export function renderLogsPage(context: AdminRenderContext, view: AdminLogsView)
                   }<pre>${escapeHtml(row.stack)}</pre></details>`;
             return `<tr>
         <td data-label="Level"><span class="tempest-log-badge tempest-log-badge--${escapeHtml(row.level)}">${escapeHtml(row.level)}</span></td>
-        <td data-label="When">${escapeHtml(row.timestamp)}</td>
-        <td data-label="Logger">${escapeHtml(row.logger)}</td>
-        <td data-label="Message">${message}</td>
+        <td data-label="When" class="tempest-admin-logs__ts">${escapeHtml(row.timestamp)}</td>
+        <td data-label="Logger" class="tempest-admin-logs__logger">${escapeHtml(row.logger)}</td>
+        <td data-label="Message" class="tempest-admin-logs__msg">${message}</td>
       </tr>`;
           })
           .join("")
@@ -1174,7 +1192,7 @@ export function renderLogsPage(context: AdminRenderContext, view: AdminLogsView)
     </div>
   </div>
   <div class="tempest-admin-table-wrap">
-    <table class="tempest-admin-list__table">
+    <table class="tempest-admin-list__table tempest-admin-logs__table">
       <thead><tr><th>Level</th><th>When</th><th>Logger</th><th>Message</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
