@@ -34,7 +34,7 @@ export const JobStatus = {
 /** A {@link JobStatus} value. */
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
 
-/** Statuses a job can no longer leave. */
+/** Statuses of a job that is over, which an operator can no longer cancel. */
 const TERMINAL: readonly string[] = [
   JobStatus.SUCCEEDED,
   JobStatus.FAILED,
@@ -76,6 +76,9 @@ export abstract class BaseJobModel extends BaseModel {
  * Every transition is a method rather than a raw update, so "finished" always
  * means the same three columns moved together — a status without a
  * `finishedAt` is the kind of half-written row that makes a history screen lie.
+ *
+ * A cancelled job stays cancelled: `start`, `succeed` and `fail` change nothing on it and
+ * return `0`, which is how a worker learns that an operator gave up on the run.
  */
 export class JobStore<C extends ModelClass = ModelClass> {
   private readonly repository: BaseRepository<C>;
@@ -115,21 +118,35 @@ export class JobStore<C extends ModelClass = ModelClass> {
   }
 
   /**
+   * Write a job row, unless it was cancelled.
+   *
+   * The status is checked by the same statement that writes, so an operator who cancels
+   * while the worker finishes cannot be overwritten in between.
+   */
+  private async advance(id: string, values: Record<string, unknown>): Promise<number> {
+    return await this.repository.update(
+      { id, status: { ne: JobStatus.CANCELLED } } as never,
+      values as never,
+    );
+  }
+
+  /**
    * Mark a job as picked up, counting the attempt.
+   *
+   * A failed job may be started again: it stops being finished, and its error goes away.
    *
    * @param id - The job id.
    * @param attempt - Which attempt this is. Default `1`.
-   * @returns How many rows changed.
+   * @returns How many rows changed; `0` when the job was cancelled, and must not run.
    */
   async start(id: string, attempt = 1): Promise<number> {
-    return await this.repository.update(
-      { id } as never,
-      {
-        status: JobStatus.RUNNING,
-        startedAt: new Date(),
-        attempts: attempt,
-      } as never,
-    );
+    return await this.advance(id, {
+      status: JobStatus.RUNNING,
+      startedAt: new Date(),
+      finishedAt: null,
+      error: null,
+      attempts: attempt,
+    });
   }
 
   /**
@@ -137,18 +154,15 @@ export class JobStore<C extends ModelClass = ModelClass> {
    *
    * @param id - The job id.
    * @param result - Whatever the run produced.
-   * @returns How many rows changed.
+   * @returns How many rows changed; `0` when the job was cancelled.
    */
   async succeed(id: string, result: Record<string, unknown> = {}): Promise<number> {
-    return await this.repository.update(
-      { id } as never,
-      {
-        status: JobStatus.SUCCEEDED,
-        result,
-        error: null,
-        finishedAt: new Date(),
-      } as never,
-    );
+    return await this.advance(id, {
+      status: JobStatus.SUCCEEDED,
+      result,
+      error: null,
+      finishedAt: new Date(),
+    });
   }
 
   /**
@@ -156,17 +170,14 @@ export class JobStore<C extends ModelClass = ModelClass> {
    *
    * @param id - The job id.
    * @param error - The failure, as an `Error` or a message.
-   * @returns How many rows changed.
+   * @returns How many rows changed; `0` when the job was cancelled.
    */
   async fail(id: string, error: unknown): Promise<number> {
-    return await this.repository.update(
-      { id } as never,
-      {
-        status: JobStatus.FAILED,
-        error: error instanceof Error ? error.message : String(error),
-        finishedAt: new Date(),
-      } as never,
-    );
+    return await this.advance(id, {
+      status: JobStatus.FAILED,
+      error: error instanceof Error ? error.message : String(error),
+      finishedAt: new Date(),
+    });
   }
 
   /**
@@ -180,13 +191,8 @@ export class JobStore<C extends ModelClass = ModelClass> {
    * @returns Whether the row moved to `cancelled`.
    */
   async cancel(id: string): Promise<boolean> {
-    const row = (await this.repository.getByIdOrNull(id)) as Record<
-      string,
-      unknown
-    > | null;
-    if (row === null || TERMINAL.includes(String(row.status))) return false;
     const changed = await this.repository.update(
-      { id } as never,
+      { id, status: { notIn: TERMINAL } } as never,
       {
         status: JobStatus.CANCELLED,
         finishedAt: new Date(),

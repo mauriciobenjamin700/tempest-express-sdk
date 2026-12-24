@@ -795,14 +795,19 @@ the worker itself.
 ```ts
 const jobs = new JobStore(JobModel, session);
 const job = await jobs.enqueue("nightly-export", { day });
+const id = String(job.id);
+if ((await jobs.start(id)) === 0) return; // cancelled while in the queue
 try {
-  await jobs.start(String(job.id));
   const rows = await exportOrders(day);
-  await jobs.succeed(String(job.id), { rows });
+  await jobs.succeed(id, { rows });
 } catch (error) {
-  await jobs.fail(String(job.id), error);
+  await jobs.fail(id, error);
 }
 ```
+
+A cancelled run **stays cancelled**: `start`, `succeed` and `fail` change nothing on it and
+return `0`. That is how the worker learns it does not have to begin. A run that failed may
+start again, with `jobs.start(id, 2)`.
 
 Every transition is a method rather than a raw update, so "finished" always
 moves the same columns together — a status without a `finishedAt` is the kind of
