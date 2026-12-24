@@ -7,13 +7,18 @@
  * deployments by implementing {@link ThrottleBackend}.
  */
 
+import { MapSweeper } from "@/utils/sweep";
+
 /** The outcome of recording or inspecting an attempt. */
 export interface ThrottleStatus {
-  /** Whether the attempt is allowed (budget not yet exhausted). */
+  /**
+   * From `hit`, whether the attempt just recorded is within the budget. From
+   * `check`, whether one more attempt would be.
+   */
   allowed: boolean;
   /** Remaining attempts in the current window (never negative). */
   remaining: number;
-  /** Seconds until the window resets (`0` when allowed). */
+  /** Seconds until another attempt is allowed (`0` when allowed). */
   retryAfterSeconds: number;
 }
 
@@ -27,26 +32,35 @@ export interface ThrottleBackend {
   reset(key: string): Promise<void>;
 }
 
+/** The attempts of one key and when the last of them leaves the window. */
+interface AttemptLog {
+  attempts: number[];
+  expiresAt: number;
+}
+
 /** Process-local {@link ThrottleBackend} backed by a `Map`. */
 export class MemoryThrottleBackend implements ThrottleBackend {
-  private readonly store = new Map<string, number[]>();
+  private readonly store = new Map<string, AttemptLog>();
+  private readonly sweeper = new MapSweeper(
+    this.store,
+    (log: AttemptLog, now) => log.expiresAt <= now,
+  );
 
-  private window(key: string, windowMs: number, now: number): number[] {
+  /** The attempts of `key` still inside the window. */
+  private recent(key: string, windowMs: number, now: number): number[] {
     const cutoff = now - windowMs;
-    const kept = (this.store.get(key) ?? []).filter((ts) => ts > cutoff);
-    this.store.set(key, kept);
-    return kept;
+    return (this.store.get(key)?.attempts ?? []).filter((ts) => ts > cutoff);
   }
 
   async hit(key: string, windowMs: number, now: number): Promise<number[]> {
-    const kept = this.window(key, windowMs, now);
-    kept.push(now);
-    this.store.set(key, kept);
-    return kept;
+    this.sweeper.sweep(now);
+    const attempts = [...this.recent(key, windowMs, now), now];
+    this.store.set(key, { attempts, expiresAt: now + windowMs });
+    return attempts;
   }
 
   async peek(key: string, windowMs: number, now: number): Promise<number[]> {
-    return this.window(key, windowMs, now);
+    return this.recent(key, windowMs, now);
   }
 
   async reset(key: string): Promise<void> {
@@ -79,27 +93,43 @@ export class AttemptThrottle {
     this.backend = options.backend ?? new MemoryThrottleBackend();
   }
 
-  /** Build a status from a set of in-window attempt timestamps. */
-  private status(attempts: number[], now: number): ThrottleStatus {
-    const allowed = attempts.length <= this.maxAttempts;
+  /**
+   * Build a status from the attempts in the window.
+   *
+   * Another attempt fits once at most `maxAttempts - 1` remain, so the wait ends when
+   * the attempt that many places from the newest leaves the window. Measuring from the
+   * oldest would promise too early whenever attempts over the budget were recorded.
+   *
+   * @param attempts - Attempt timestamps inside the window.
+   * @param now - Current time in epoch ms.
+   * @param allowed - Whether the budget covers the attempt in question.
+   * @returns The status to report.
+   */
+  private status(attempts: number[], now: number, allowed: boolean): ThrottleStatus {
     const remaining = Math.max(0, this.maxAttempts - attempts.length);
-    let retryAfterSeconds = 0;
-    if (!allowed && attempts.length > 0) {
-      const oldest = Math.min(...attempts);
-      retryAfterSeconds = Math.max(0, Math.ceil((oldest + this.windowMs - now) / 1000));
-    }
-    return { allowed, remaining, retryAfterSeconds };
+    if (allowed) return { allowed, remaining, retryAfterSeconds: 0 };
+    const ordered = [...attempts].sort((a, b) => a - b);
+    const blocking = ordered[attempts.length - this.maxAttempts] ?? now;
+    return {
+      allowed,
+      remaining,
+      retryAfterSeconds: Math.max(1, Math.ceil((blocking + this.windowMs - now) / 1000)),
+    };
   }
 
   /**
-   * Inspect the current budget for `key` without recording an attempt.
+   * Whether one more attempt for `key` fits the budget, without recording it.
+   *
+   * Two callers can both be told yes before either records its attempt. Where that
+   * matters, decide on what {@link AttemptThrottle.hit} returns.
    *
    * @param key - The throttle key (e.g. `login:<ip>`).
    * @returns The current status.
    */
   async check(key: string): Promise<ThrottleStatus> {
     const now = Date.now();
-    return this.status(await this.backend.peek(key, this.windowMs, now), now);
+    const attempts = await this.backend.peek(key, this.windowMs, now);
+    return this.status(attempts, now, attempts.length < this.maxAttempts);
   }
 
   /**
@@ -110,7 +140,8 @@ export class AttemptThrottle {
    */
   async hit(key: string): Promise<ThrottleStatus> {
     const now = Date.now();
-    return this.status(await this.backend.hit(key, this.windowMs, now), now);
+    const attempts = await this.backend.hit(key, this.windowMs, now);
+    return this.status(attempts, now, attempts.length <= this.maxAttempts);
   }
 
   /**
