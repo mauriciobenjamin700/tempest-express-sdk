@@ -197,8 +197,6 @@ páginas.
 import {
   cursorPaginationFilterSchema,
   cursorPaginationSchema,
-  encodeCursor,
-  decodeCursor,
   z,
 } from "tempest-express-sdk";
 
@@ -206,39 +204,26 @@ const userItem = z.object({ id: z.string(), name: z.string() });
 const UserFeed = cursorPaginationSchema(userItem);
 
 router.get("/api/users/feed", async (req, res) => {
-  const f = cursorPaginationFilterSchema.parse(req.query); // { cursor?, limit, orderBy, ascending }
-  const after = f.cursor ? decodeCursor(f.cursor) : undefined;
-
-  // `BaseRepository.list(filters)` devolve as linhas que casam (sem limit no
-  // repo); ordene por `id` e recorte a página no app.
-  const rows = (await repo.list(after ? { id: { gt: String(after.id) } } : {})).sort(
-    (a, b) => a.id.localeCompare(b.id),
-  );
-
-  const hasMore = rows.length > f.limit;
-  const items = rows.slice(0, f.limit);
-  const last = items.at(-1);
-
-  res.json(
-    UserFeed.parse({
-      items: items.map((u) => ({ id: u.id, name: u.name })),
-      nextCursor: hasMore && last ? encodeCursor({ id: last.id }) : null,
-      hasMore,
-      limit: f.limit,
-    }),
-  );
+  const { cursor, limit, ascending } = cursorPaginationFilterSchema.parse(req.query);
+  const page = await repo.cursorPaginate({
+    cursor: cursor ?? null,
+    limit,
+    ascending,
+    orderBy: "createdAt",
+  });
+  res.json(UserFeed.parse({ ...page, hasMore: page.nextCursor !== null, limit }));
 });
 ```
 
-- **`encodeCursor(payload)`** → base64url URL-safe (sem padding).
-- **`decodeCursor(cursor)`** → volta ao objeto; lança `Error` se o cursor for
-  inválido.
+O banco lê só a página pedida, e o `BaseRepository` completa a ordenação com a chave
+primária: linha com a mesma data não se repete nem some entre páginas.
 
-!!! note "O repositório pagina offset nativamente"
-    `BaseRepository.paginate` cobre offset embutido. O `list(filters)` recebe
-    **só** condições (`WhereInput`) — sem `limit`/`orderBy` —, então o cursor
-    você monta com `list({ id: { gt } })` + estes helpers + recorte no app. O
-    padrão completo está em [Banco de dados](database.md).
+- Cursor que nenhuma página emitiu responde **422** `VALIDATION_ERROR`, com
+  `details.field: "cursor"`.
+- **Não repasse o `orderBy` do cliente direto ao repositório.** Se ele puder escolher,
+  liste as colunas: `cursorPaginationFilterSchema.extend({ orderBy: z.enum(["createdAt", "name"]).default("createdAt") })`.
+- **`encodeCursor(payload)`** e **`decodeCursor(cursor)`** servem para uma fonte que não
+  é um repositório, como outra API. Cursor inválido em `decodeCursor` também vira 422.
 
 !!! tip "Offset ou cursor?"
     **Offset** para telas de tabela com "página 3 de 12". **Cursor** para feeds
@@ -260,4 +245,4 @@ Para o modo **delta-sync** (offline-first, `since`/`serverTime`) veja
   `*ResponseSchema` — e **parseie a saída** para não vazar campos.
 - `paginationFilterSchema` + `paginationSchema(item)` para offset;
   `cursorPaginationFilterSchema` + `cursorPaginationSchema(item)` +
-  `encodeCursor`/`decodeCursor` para cursor. ✅
+  `BaseRepository.cursorPaginate` para cursor. ✅

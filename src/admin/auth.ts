@@ -163,6 +163,9 @@ export class UserModelAuthBackend implements AdminAuthBackend<UserPrincipalRow> 
    * The identifier is lowercased and trimmed before lookup, matching the
    * normalization the auth service applies on signup.
    *
+   * A password is compared even when no account may enter with that identifier.
+   * Answering sooner would tell a stranger which identifiers are operators.
+   *
    * @param session - A DB session for the current request.
    * @param identifier - The submitted identifier.
    * @param password - The submitted plaintext password.
@@ -178,9 +181,12 @@ export class UserModelAuthBackend implements AdminAuthBackend<UserPrincipalRow> 
     const row = (await repository.first(
       filters as never,
     )) as unknown as UserPrincipalRow | null;
-    if (row === null || !this.admits(row)) return null;
-    if (!(await this.passwords.verify(password, row.hashedPassword))) return null;
-    return row;
+    const candidate = row !== null && this.admits(row) ? row : null;
+    const matches = await this.passwords.verifyLogin(
+      password,
+      candidate?.hashedPassword ?? null,
+    );
+    return matches ? candidate : null;
   }
 
   /**

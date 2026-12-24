@@ -194,6 +194,11 @@ errorHandling: {
     Those answers carry the `X-Request-ID` and the CORS headers too, so the browser lets
     your frontend read the error.
 
+!!! info "What a repository throws is translated too"
+    `getById` for a record that does not exist answers **404** `NOT_FOUND`, without the
+    table name or the key. A cursor no page issued answers **422** `VALIDATION_ERROR`, with
+    `details.field: "cursor"`. The route needs no `try/catch`.
+
 ### Translated messages: `catalog`
 
 ```ts

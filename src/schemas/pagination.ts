@@ -8,6 +8,7 @@
  * no renaming.
  */
 
+import { ValidationException } from "@/exceptions/http";
 import { type ToDictOptions, toDict, z } from "@/schemas/base";
 import { looseBoolean } from "@/schemas/fields";
 
@@ -150,22 +151,31 @@ export function encodeCursor(payload: Record<string, unknown>): string {
   return Buffer.from(json, "utf8").toString("base64url");
 }
 
+/** The exception for a cursor that {@link encodeCursor} did not write. */
+function invalidCursor(): ValidationException {
+  return new ValidationException({
+    message: "Invalid cursor",
+    details: { field: "cursor" },
+  });
+}
+
 /**
  * Decode a cursor produced by {@link encodeCursor}.
  *
  * @param cursor - The opaque cursor string.
  * @returns The decoded payload.
- * @throws {Error} When the cursor is not valid base64 or not a JSON object.
+ * @throws {ValidationException} When the cursor is not valid base64 or not a JSON object.
+ *   It came from the client, so it answers as a 422.
  */
 export function decodeCursor(cursor: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-  } catch (cause) {
-    throw new Error("Invalid cursor", { cause });
+  } catch {
+    throw invalidCursor();
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("Invalid cursor payload");
+    throw invalidCursor();
   }
   return parsed as Record<string, unknown>;
 }

@@ -428,13 +428,11 @@ router.get("/api/users", async (req, res) => {
 });
 ```
 
-!!! info "Cursor pagination: schema helpers ready to go"
-    For feeds/large tables, the SDK ships `cursorPaginationFilterSchema`,
-    `cursorPaginationSchema`, `encodeCursor` and `decodeCursor`. Today
-    `BaseRepository` implements offset only; you build the cursor mode with those
-    helpers + a `list({ id: { gt: lastId } })` query ordered by `(orderBy, id)`.
-    The cursor is an opaque url-safe base64 JSON — the client returns
-    `nextCursor` verbatim until it becomes `null`.
+!!! info "A feed or a large table? Paginate by cursor"
+    `repository.cursorPaginate({ cursor, limit, orderBy, ascending })` returns
+    `{ items, nextCursor }` without counting the table. The client sends `nextCursor`
+    back, as it came, until it gets `null`. The whole route is in
+    [Schemas](schemas.md#5-cursor-pagination).
 
 **Recap:** `paginate` (offset) already returns `items` + metadata; the
 `getPaginationConditions` / `getConditions` pair splits pagination from domain

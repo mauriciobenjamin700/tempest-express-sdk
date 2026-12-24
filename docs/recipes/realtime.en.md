@@ -14,7 +14,17 @@ server using the optional `ws` peer.
     ```
 
 ```ts
-import { WebSocketHub, attachWebSocketHub, createApp, runServer } from "tempest-express-sdk";
+import {
+  JWTUtils,
+  WebSocketHub,
+  attachWebSocketHub,
+  createApp,
+  isAccessToken,
+  runServer,
+  tokenFromUrl,
+} from "tempest-express-sdk";
+
+const jwt = new JWTUtils(process.env.JWT_SECRET ?? "");
 
 const hub = new WebSocketHub({ maxPerUser: 5 });
 const app = await createApp();
@@ -23,7 +33,10 @@ const server = await runServer(app, { port: 8000 });
 await attachWebSocketHub(server, hub, {
   path: "/ws",
   // Authenticate at the handshake (e.g. ?token=…). Return null to reject (1008).
-  authenticate: (info) => (info.url.includes("token=") ? "user-1" : null),
+  authenticate: async ({ url }) => {
+    const claims = await jwt.decodeOrNull(tokenFromUrl(url) ?? "");
+    return claims && isAccessToken(claims) ? String(claims.sub) : null;
+  },
   onMessage: (conn, raw) => {
     if (raw === "subscribe:news") hub.subscribe(conn.id, "news");
   },

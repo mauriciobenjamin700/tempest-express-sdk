@@ -4,10 +4,11 @@
  * Produces the canonical SDK envelope `{ detail, code, details }` for every
  * failure path: {@link AppException} subclasses, Zod validation errors (→ 422),
  * request bodies Express refuses to parse (→ 400/413/415), paths it cannot decode
- * (→ 400), unmatched routes (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog} localizes `detail`
- * from the request `Accept-Language` header, an {@link ErrorRenderer} reshapes the
- * body, and server errors are logged with the {@link HTTP_500_MARKER} flag for sink
- * routing.
+ * (→ 400), records a repository did not find (→ 404), cursors no page issued (→ 422),
+ * unmatched routes (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog}
+ * localizes `detail` from the request `Accept-Language` header, an
+ * {@link ErrorRenderer} reshapes the body, and server errors are logged with the
+ * {@link HTTP_500_MARKER} flag for sink routing.
  */
 
 import { randomUUID } from "node:crypto";
@@ -24,6 +25,7 @@ import {
   runWithRequestContext,
 } from "@/core";
 import { AppException, type ExceptionDetails } from "@/exceptions/base";
+import { NotFoundException, ValidationException } from "@/exceptions/http";
 import type { MessageCatalog } from "@/exceptions/i18n";
 import type { ErrorRequestHandler, Express, RequestHandler } from "express";
 import { ZodError } from "zod";
@@ -156,6 +158,29 @@ function undecodablePath(err: unknown): AppException | null {
 }
 
 /**
+ * The exception for what a `tempest-db-js` repository throws because of the request: a
+ * record that is not there, or a cursor no page issued.
+ *
+ * The answer carries nothing of the original message, which names the table and the key.
+ * The errors are told by name, because an application may hold a second copy of the
+ * package, with classes of its own.
+ *
+ * @param err - What was thrown.
+ * @returns The exception, or `null` when `err` is anything else.
+ */
+function repositoryRefusal(err: unknown): AppException | null {
+  if (!(err instanceof Error)) return null;
+  if (err.name === "RecordNotFound") return new NotFoundException();
+  if (err.name === "InvalidCursor") {
+    return new ValidationException({
+      message: "Invalid cursor",
+      details: { field: "cursor" },
+    });
+  }
+  return null;
+}
+
+/**
  * The default answer to a failed validation.
  *
  * @param error - The zod error.
@@ -176,7 +201,8 @@ function validationException(error: ZodError): AppException {
  *
  * Zod errors are coerced into a 422 envelope (`code: "VALIDATION_ERROR"`) with
  * the field issues under `details.issues`, unless `mapValidationError` says
- * otherwise. Anything else is passed to `next`, and so is everything once the
+ * otherwise. `RecordNotFound` and `InvalidCursor` from a repository become a 404 and a
+ * 422. Anything else is passed to `next`, and so is everything once the
  * response has started: its status is already on the wire. The exception is a body that
  * could not be read to the end after the response was complete, which follows from the
  * connection closing and is nobody's failure.
@@ -204,7 +230,7 @@ export function makeAppExceptionHandler(
         ? err
         : err instanceof ZodError
           ? mapValidationError(err)
-          : (refused ?? undecodablePath(err));
+          : (refused ?? undecodablePath(err) ?? repositoryRefusal(err));
     if (exc === null || res.headersSent) {
       next(err);
       return;

@@ -193,6 +193,11 @@ errorHandling: {
     Essas respostas também levam o `X-Request-ID` e os cabeçalhos de CORS, então o
     navegador deixa o seu front ler o erro.
 
+!!! info "O que o repositório lança também é traduzido"
+    `getById` de um registro que não existe responde **404** `NOT_FOUND`, sem o nome da
+    tabela nem a chave. Um cursor que nenhuma página emitiu responde **422**
+    `VALIDATION_ERROR`, com `details.field: "cursor"`. Não precisa de `try/catch` na rota.
+
 ### Mensagens traduzidas: `catalog`
 
 ```ts
