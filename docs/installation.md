@@ -74,6 +74,10 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 `new`, `generate` e `docker-compose` **nunca sobrescrevem seus arquivos**: quando um deles
 já existe, o comando lista quais são e não escreve nada. Use `--force` para sobrescrever.
 
+O `docker-compose.yml` publica o Postgres e o Redis só em `127.0.0.1`: o seu serviço chega
+até eles, e a rede não. O serviço gerado também escuta em `127.0.0.1`, até você mudar o
+`HOST`.
+
 ## tsconfig recomendado
 
 O SDK e o template usam alias `@` apontando para `src` e **sem** sufixo `.js`:

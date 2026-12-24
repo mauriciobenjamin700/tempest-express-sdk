@@ -457,7 +457,12 @@ export function make${pascal}sRouter(registry: OpenAPIRegistry): Router {
   };
 }
 
-/** Build a `docker-compose.yml` with Postgres + Redis for local dev. */
+/**
+ * Build a `docker-compose.yml` with Postgres + Redis for local dev.
+ *
+ * The ports are published on the loopback only. Docker opens the others past the
+ * firewall of the machine, and these services have a guessable password or none.
+ */
 export function dockerComposeFile(name: string): string {
   return `services:
   postgres:
@@ -467,13 +472,13 @@ export function dockerComposeFile(name: string): string {
       POSTGRES_PASSWORD: ${name}
       POSTGRES_DB: ${name}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
 volumes:
   pgdata:
