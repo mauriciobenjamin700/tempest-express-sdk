@@ -8,6 +8,7 @@
  * length was not declared as they arrive.
  */
 
+import { AsyncResource } from "node:async_hooks";
 import { sendError } from "@/api/errors";
 import type { Request, RequestHandler, Response } from "express";
 
@@ -17,6 +18,16 @@ export interface BodySizeLimitOptions {
   maxBytes: number;
   /** Path prefixes that bypass the check (e.g. an upload endpoint). */
   excludePaths?: string[];
+  /**
+   * Hold a request that does not declare its length until the whole body arrived. Default
+   * `false`.
+   *
+   * It is the only way to know that nothing ran for a body that turns out too large:
+   * otherwise a middleware or route that does not wait for the body may act before the
+   * excess arrives. The price is memory, up to `maxBytes` for each such request, so
+   * leave it off where large uploads are streamed.
+   */
+  waitForBody?: boolean;
 }
 
 /**
@@ -44,15 +55,27 @@ function tooLargeError(): Error {
  * @param maxBytes - The cap.
  * @param onOverflow - Called once, when the cap is crossed. Nothing else enters the
  *   stream after that, not even its end, so nobody takes the part for the whole.
+ * @param onWhole - Called once the last byte is in the stream. Giving it keeps the
+ *   socket reading with nobody consuming; without it the stream asks for a pause when
+ *   its buffer fills, as usual.
  */
-function watchBody(req: Request, maxBytes: number, onOverflow: () => void): void {
+function watchBody(
+  req: Request,
+  maxBytes: number,
+  onOverflow: () => void,
+  onWhole?: () => void,
+): void {
   const push = req.push.bind(req);
   let seen = req.readableLength;
   let refused = false;
   req.push = (chunk: unknown, encoding?: BufferEncoding): boolean => {
     if (refused) return true;
     if (chunk !== null) seen += Buffer.byteLength(chunk as Buffer);
-    if (seen <= maxBytes) return push(chunk, encoding);
+    if (seen <= maxBytes) {
+      const wantsMore = push(chunk, encoding);
+      if (chunk === null) onWhole?.();
+      return onWhole !== undefined || wantsMore;
+    }
     refused = true;
     onOverflow();
     return true;
@@ -64,15 +87,17 @@ function watchBody(req: Request, maxBytes: number, onOverflow: () => void): void
  * the cap is rejected immediately with `413`; a body of undeclared length is
  * rejected, and its connection closed, once the bytes received cross the cap.
  *
- * Middlewares between this one and the parser may already be running by then. The
- * request stays answered, and reading `req.body` throws, so a route does not go on
- * with a body that never came whole.
+ * Whatever does not wait for the body may be running, or have finished, by then. The
+ * request stays answered and reading `req.body` throws, but a handler that never looks
+ * at the body does not notice. Put a parser right after this middleware, which lets
+ * nothing past it before the end of the bodies it reads, or set `waitForBody`, which
+ * does so for every body.
  *
- * @param options - The cap and path exclusions.
+ * @param options - The cap, path exclusions and whether to wait.
  * @returns An Express middleware.
  */
 export function bodySizeLimitMiddleware(options: BodySizeLimitOptions): RequestHandler {
-  const { maxBytes } = options;
+  const { maxBytes, waitForBody = false } = options;
   const excludePaths = options.excludePaths ?? [];
 
   const reject = (req: Request, res: Response): void => {
@@ -114,7 +139,14 @@ export function bodySizeLimitMiddleware(options: BodySizeLimitOptions): RequestH
       abort(req, res);
       return;
     }
-    watchBody(req, maxBytes, () => abort(req, res));
+    const refuse = (): void => abort(req, res);
+    const undeclared = req.headers["transfer-encoding"] !== undefined;
+    if (waitForBody && undeclared && !req.complete) {
+      watchBody(req, maxBytes, refuse, AsyncResource.bind(next));
+      req._read(0);
+      return;
+    }
+    watchBody(req, maxBytes, refuse);
     next();
   };
 }

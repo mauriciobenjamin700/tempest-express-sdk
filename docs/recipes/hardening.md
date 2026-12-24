@@ -127,6 +127,36 @@ app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024, excludePaths: ["/upload
     No `createApp`, os parsers de JSON e de formulário já rodam antes do `configure`, com
     o teto de `jsonLimit`. Ali este middleware cobre o que eles não leem, como um upload.
 
+### Nada roda por um corpo recusado
+
+Um corpo sem tamanho declarado só se revela grande demais no meio do caminho. Até lá, o que
+não espera por ele já pode ter rodado: uma rota `POST /orders/42/cancel` que ignora o corpo
+cancela o pedido, e o cliente recebe `413`. Há dois jeitos de evitar isso.
+
+**A ordem segura.** O parser vem logo depois do limite, e todo o resto depois do parser. Ele
+espera o fim do corpo e não deixa passar um que foi recusado:
+
+```ts
+app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024 }));
+app.use(express.json());
+app.use(rateLimitMiddleware());
+app.use(routes);
+```
+
+Isso vale para os tipos que o parser lê. Um `text/plain` passa direto pelo `express.json()`.
+
+**`waitForBody`.** O request só segue quando o corpo inteiro chegou dentro do teto, seja de
+que tipo for:
+
+```ts
+app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024, waitForBody: true }));
+```
+
+!!! warning "Custa memória"
+    Com `waitForBody`, cada request sem tamanho declarado ocupa até `maxBytes` de memória
+    enquanto chega. Use em API com teto pequeno, e deixe desligado onde uploads grandes são
+    lidos em stream. Um request com `Content-Length` não espera: o tamanho já foi conferido.
+
 ---
 
 ## 3. CSRF (double-submit cookie)

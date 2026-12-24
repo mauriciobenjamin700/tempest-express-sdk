@@ -1,5 +1,11 @@
-import { request as httpRequest } from "node:http";
-import { addLogSink, bodySizeLimitMiddleware, registerExceptionHandlers } from "@/index";
+import { Agent, request as httpRequest } from "node:http";
+import {
+  addLogSink,
+  bodySizeLimitMiddleware,
+  getRequestId,
+  registerExceptionHandlers,
+  requestIdMiddleware,
+} from "@/index";
 import express, { type Express, type RequestHandler } from "express";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Client, serve } from "./support/auth";
@@ -23,6 +29,7 @@ async function start(configure: (app: Express) => void): Promise<void> {
 function chunked(
   chunks: string[],
   gapMs = 0,
+  agent?: Agent,
 ): Promise<{ status: number | null; text: string }> {
   return new Promise((resolve) => {
     const outgoing = httpRequest(
@@ -30,6 +37,7 @@ function chunked(
         host: "127.0.0.1",
         port: client.port,
         method: "POST",
+        ...(agent ? { agent } : {}),
         headers: { "content-type": "application/json", "transfer-encoding": "chunked" },
       },
       (response) => {
@@ -104,6 +112,21 @@ describe("bodySizeLimitMiddleware and the body it counts", () => {
     expect(errors).toEqual([]);
   });
 
+  it("keeps the routes behind a parser from running, even those that ignore the body", async () => {
+    let handled = 0;
+    await start((app) => {
+      app.use(bodySizeLimitMiddleware({ maxBytes: 1_000 }), express.json(), slow);
+      app.post("/", (_req, res) => {
+        handled += 1;
+        res.json({});
+      });
+    });
+    const early = await chunked(["x".repeat(5_000)]);
+    const late = await chunked(["x".repeat(600), "x".repeat(600)], 80);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect([early.status, late.status, handled]).toEqual([413, 413, 0]);
+  });
+
   it("counts what arrived before it ran", async () => {
     await start((app) => {
       app.use(slow, bodySizeLimitMiddleware({ maxBytes: 1_000 }), express.json());
@@ -112,5 +135,74 @@ describe("bodySizeLimitMiddleware and the body it counts", () => {
       });
     });
     expect((await chunked(["x".repeat(5_000)])).status).toBe(413);
+  });
+});
+
+describe("bodySizeLimitMiddleware with waitForBody", () => {
+  it("runs nothing for a body it ends up refusing", async () => {
+    const ran: string[] = [];
+    await start((app) => {
+      app.use(bodySizeLimitMiddleware({ maxBytes: 1_000, waitForBody: true }));
+      app.use((_req, _res, next) => {
+        ran.push("middleware");
+        next();
+      });
+      app.post("/", slow, (_req, res) => {
+        ran.push("route");
+        res.json({});
+      });
+    });
+    const early = await chunked(["x".repeat(5_000)]);
+    const late = await chunked(["x".repeat(600), "x".repeat(600)], 80);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect([early.status, late.status]).toEqual([413, 413]);
+    expect(ran).toEqual([]);
+  });
+
+  it("hands on a body within the cap whole, in the context of its request", async () => {
+    await start((app) => {
+      app.use(requestIdMiddleware(), slow);
+      app.use(bodySizeLimitMiddleware({ maxBytes: 1_000_000, waitForBody: true }));
+      app.post("/", slow, async (req, res) => {
+        let size = 0;
+        for await (const chunk of req) size += (chunk as Buffer).length;
+        res.json({ size, sameId: getRequestId() === res.getHeader("X-Request-ID") });
+      });
+    });
+    for (const chunks of [["abc"], Array(9).fill("x".repeat(100_000)) as string[]]) {
+      expect(JSON.parse((await chunked(chunks, 5)).text)).toEqual({
+        size: chunks.join("").length,
+        sameId: true,
+      });
+    }
+  });
+
+  it("does not delay a request that declares its length, or has no body", async () => {
+    await start((app) => {
+      app.use(bodySizeLimitMiddleware({ maxBytes: 1_000, waitForBody: true }));
+      app.use(express.json());
+      app.use((req, res) => {
+        res.json(req.body ?? null);
+      });
+    });
+    expect((await client.call("GET", "/")).body).toBeNull();
+    expect((await client.call("POST", "/", { body: { n: 1 } })).body).toEqual({ n: 1 });
+  });
+
+  it("leaves the connection usable when the route ignores the body", async () => {
+    const ports = new Set<number | undefined>();
+    await start((app) => {
+      app.use(bodySizeLimitMiddleware({ maxBytes: 1_000_000, waitForBody: true }));
+      app.post("/", (req, res) => {
+        ports.add(req.socket.remotePort);
+        res.json({});
+      });
+    });
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    for (let turn = 0; turn < 3; turn += 1) {
+      expect((await chunked(["x".repeat(200_000)], 0, agent)).status).toBe(200);
+    }
+    agent.destroy();
+    expect(ports.size).toBe(1);
   });
 });
