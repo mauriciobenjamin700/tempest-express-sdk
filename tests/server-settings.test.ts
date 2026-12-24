@@ -2,6 +2,8 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   type CreateAppOptions,
+  IDEMPOTENCY_HEADER,
+  REQUEST_ID_HEADER,
   addLogSink,
   baseAppSettingsShape,
   createApp,
@@ -148,6 +150,22 @@ describe("CORS", () => {
       credentials: null,
       vary: null,
     });
+  });
+
+  it("lets a page send every header the SDK reads", async () => {
+    const { port } = await start({ corsOrigins: ["https://a.example"] });
+    const response = await fetch(`http://127.0.0.1:${port}/orders`, {
+      method: "OPTIONS",
+      headers: { origin: "https://a.example" },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get("vary")).toBe("Origin");
+    expect(response.headers.get("access-control-allow-headers")?.split(",")).toEqual([
+      "Content-Type",
+      "Authorization",
+      REQUEST_ID_HEADER,
+      IDEMPOTENCY_HEADER,
+    ]);
   });
 
   it("tells caches that the answer depends on the origin, refused ones included", async () => {

@@ -110,6 +110,9 @@ const app = await createApp({
     direto. A resposta leva um `*` literal e nunca libera credenciais: outro site lê o
     que é público, não o que depende de cookie.
 
+!!! info "Headers que uma página de outra origem pode enviar"
+    `Content-Type`, `Authorization`, `X-Request-ID` e `Idempotency-Key`.
+
 !!! note "`checks` é uma lista de `{ name, check }`"
     Cada probe é `{ name: string, check: () => Promise<boolean> | boolean }`. O
     `/health` roda todas, expõe o resultado em `checks` (`{ [name]: boolean }`) e

@@ -18,6 +18,7 @@ import {
   mountSwaggerUi,
 } from "@/api/docs";
 import {
+  REQUEST_ID_HEADER,
   type RegisterExceptionHandlersOptions,
   registerExceptionHandlers,
   requestIdMiddleware,
@@ -27,6 +28,7 @@ import {
   type HealthRouterOptions,
   makeHealthRouter,
 } from "@/api/health";
+import { IDEMPOTENCY_HEADER } from "@/api/middlewares/idempotency";
 import {
   type GenerateOpenApiOptions,
   type OpenAPIRegistry,
@@ -94,6 +96,14 @@ export interface CreateAppOptions {
   jsonLimit?: string;
 }
 
+/** The request headers a page of another origin may send: the ones the SDK reads. */
+const CORS_ALLOWED_HEADERS = [
+  "Content-Type",
+  "Authorization",
+  REQUEST_ID_HEADER,
+  IDEMPOTENCY_HEADER,
+].join(",");
+
 /**
  * Minimal CORS middleware (no external dependency).
  *
@@ -119,10 +129,7 @@ function corsMiddleware(origins: string | string[]): RequestHandler {
       }
     }
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
-    res.setHeader(
-      "Access-Control-Allow-Headers",
-      "Content-Type,Authorization,X-Request-ID",
-    );
+    res.setHeader("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS);
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
       return;
