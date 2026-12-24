@@ -59,7 +59,7 @@ const hub = new WebSocketHub({ maxPerUser: 5, maxBufferedBytes: 1024 * 1024 });
 
 await attachWebSocketHub(server, hub, {
   maxMessageBytes: settings.WS_MAX_MESSAGE_BYTES,
-  heartbeatSeconds: settings.WS_HEARTBEAT_SECONDS,
+  heartbeatSeconds: settings.WS_HEARTBEAT_SECONDS, // 0 turns it off
 });
 ```
 

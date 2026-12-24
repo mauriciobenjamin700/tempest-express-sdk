@@ -47,10 +47,12 @@ export function defineEnum<const S extends EnumSpec>(spec: S): Enum<S> {
     choices: () =>
       names.map((name) => [spec[name], name]) as Array<[S[keyof S], keyof S & string]>,
     hasValue: (value: unknown): value is S[keyof S] => valueSet.has(value),
-    hasKey: (key: string): key is keyof S & string => key in spec,
+    hasKey: (key: string): key is keyof S & string => Object.hasOwn(spec, key),
     from: (value: unknown, fallback?: S[keyof S]): S[keyof S] | undefined => {
       if (valueSet.has(value)) return value as S[keyof S];
-      if (typeof value === "string" && value in spec) return spec[value] as S[keyof S];
+      if (typeof value === "string" && Object.hasOwn(spec, value)) {
+        return spec[value] as S[keyof S];
+      }
       return fallback;
     },
   };

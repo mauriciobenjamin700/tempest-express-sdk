@@ -105,8 +105,8 @@ export function looseBoolean(defaultValue: boolean) {
 }
 
 /**
- * {@link looseBoolean} for a setting that means something when it is not set at all,
- * so there is no default to fall back to.
+ * {@link looseBoolean} for a value that means something when it is not there at all, such
+ * as the filter `?isActive=`, so there is no default to fall back to.
  *
  * @returns A zod schema producing a `boolean`, or `undefined` when absent or empty.
  */

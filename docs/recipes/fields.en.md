@@ -69,6 +69,18 @@ filterSchema.parse({ onlyActive: "maybe" });            // ❌ ZodError
 | --- | --- |
 | `true` `1` `yes` `on` `y` `enabled` | `false` `0` `no` `off` `n` `disabled` |
 
+When not sending the field means something else, such as "do not filter", use
+`optionalLooseBoolean()`. It reads the same tokens and has no default:
+
+```ts
+import { optionalLooseBoolean, z } from "tempest-express-sdk";
+
+const filterSchema = z.object({ isActive: optionalLooseBoolean() });
+
+filterSchema.parse({ isActive: "false" }).isActive; // false
+filterSchema.parse({}).isActive;                    // undefined
+```
+
 !!! info "It is the same helper as `envBoolean`"
     The settings' `envBoolean` is this very `looseBoolean` under another name —
     one implementation, so the boolean in a filter and the one in an environment

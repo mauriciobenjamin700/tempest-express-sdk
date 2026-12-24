@@ -82,12 +82,13 @@ What the base already brings:
 | --- | --- | --- |
 | `id` | `string` (uuid) | The record's unique id. |
 | `isActive` | `boolean` | Soft-delete flag. |
-| `createdAt` | `Date` (coerce) | Creation timestamp (UTC). |
-| `updatedAt` | `Date` (coerce) | Last-update timestamp (UTC). |
+| `createdAt` | `Date` | Creation timestamp (UTC). |
+| `updatedAt` | `Date` | Last-update timestamp (UTC). |
 
-!!! note "`z.coerce.date()` accepts strings"
-    `createdAt`/`updatedAt` use `z.coerce.date()`, so an ISO string coming from
-    the DB or JSON becomes a `Date` automatically on parse.
+!!! note "The dates accept text"
+    An ISO string in `createdAt`/`updatedAt`, coming from the DB or JSON, becomes a
+    `Date` on parse. `null` is refused, and the OpenAPI document says
+    `format: date-time`, never null.
 
 ---
 
@@ -149,17 +150,20 @@ import {
   paginationSchema,
   getConditions,
   getPaginationConditions,
+  optionalLooseBoolean,
   z,
 } from "tempest-express-sdk";
 
 const userItem = z.object({ id: z.string(), name: z.string() });
 const UserPage = paginationSchema(userItem);
 
+const userFilter = paginationFilterSchema.extend({
+  orderBy: z.enum(["name", "createdAt"]).optional(), // the columns a client may sort by
+  isActive: optionalLooseBoolean(),                  // a domain filter
+});
+
 router.get("/api/users", async (req, res) => {
-  // extend the base filter with domain filters
-  const filter = paginationFilterSchema
-    .extend({ isActive: z.coerce.boolean().optional() })
-    .parse(req.query);
+  const filter = userFilter.parse(req.query);
 
   const page = await repo.paginate({
     ...getPaginationConditions(filter),      // { page, pageSize, orderBy, ascending }
@@ -173,6 +177,10 @@ router.get("/api/users", async (req, res) => {
 `paginationFilterSchema` brings `page` (≥1, default 1), `pageSize` (≥1, default
 20), `orderBy?` and `ascending` (default `true`) — the names match
 `BaseRepository.paginate`'s arguments, so they forward with no renaming.
+
+Listing the columns in `orderBy` answers `?orderBy=nope` with **422** and shows the options
+in the OpenAPI document. `BaseService.paginate` also refuses a column the model does not
+have.
 
 - **`getPaginationConditions(filter)`** → extracts `{ page, pageSize, orderBy, ascending }`.
 - **`getConditions(filter)`** → strips the pagination keys and returns **only**

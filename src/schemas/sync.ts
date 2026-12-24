@@ -6,7 +6,7 @@
  * using the **server** clock as the watermark avoids clock-skew gaps.
  */
 
-import { z } from "@/schemas/base";
+import { dateField, z } from "@/schemas/base";
 import { looseBoolean } from "@/schemas/fields";
 
 /**
@@ -14,7 +14,7 @@ import { looseBoolean } from "@/schemas/fields";
  * filters; the sync keys stay reserved.
  */
 export const syncFilterSchema = z.object({
-  since: z.coerce.date().optional().openapi({
+  since: dateField().optional().openapi({
     description: "High-water mark; only rows changed after this are returned.",
   }),
   cursor: z.string().optional().openapi({
@@ -51,7 +51,7 @@ export function syncPaginationSchema<T extends z.ZodType>(item: T) {
       .openapi({ description: "Cursor for the next page, or null when exhausted." }),
     hasMore: z.boolean().openapi({ description: "Whether another page is available." }),
     limit: z.number().int().min(1).openapi({ description: "The page size used." }),
-    serverTime: z.coerce.date().openapi({
+    serverTime: dateField().openapi({
       description: "Server instant to persist as the next `since` watermark.",
     }),
   });
