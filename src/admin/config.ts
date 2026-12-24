@@ -356,15 +356,28 @@ export class AdminModel<C extends ModelClass = ModelClass> {
   /**
    * Return the columns a create/edit form exposes.
    *
-   * Excludes the primary key, the managed timestamps, the password hash and
-   * anything listed in `readonlyFields` — none of which a user edits directly
-   * through the generic form.
+   * Excludes the primary key, whatever it is called, the managed timestamps, the
+   * password hash, columns only the database may number, and anything listed in
+   * `readonlyFields` — none of which a user edits directly through the generic
+   * form.
    *
+   * A create form is the exception for the primary key: a key such as a country
+   * code is typed once, when the row is born, and every link to the row holds it
+   * from then on.
+   *
+   * @param mode - Which form the names are for. Defaults to `"edit"`.
    * @returns The editable column keys, in declaration order.
    */
-  editableFieldNames(): string[] {
+  editableFieldNames(mode: "create" | "edit" = "edit"): string[] {
     const skip = new Set([...this.readonlyFields, ...NEVER_EDITABLE]);
-    return this.columnNames().filter((name) => !skip.has(name));
+    return Object.entries(adminColumns(this.model))
+      .filter(
+        ([name, column]) =>
+          !skip.has(name) &&
+          column.identityMode !== "always" &&
+          (mode === "create" || !column.flags.primaryKey),
+      )
+      .map(([name]) => name);
   }
 
   /**

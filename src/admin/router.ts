@@ -1152,7 +1152,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
             mode: "create",
             title: admin.verboseName(),
             fields: buildFormFields(admin, {
-              values: body,
+              ...(uploadError === null ? { submission: body } : {}),
               errors: parsed.errors,
               foreignKeyOptions,
               autocompleteUrls: autocompleteUrlsFor(admin),
@@ -1376,7 +1376,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       let created = 0;
 
       for (const [index, row] of rows.entries()) {
-        const parsed = parseFormBody(admin, row, { uploadsAsText: true });
+        const parsed = parseFormBody(admin, row, { uploadsAsText: true, imported: true });
         const failures = Object.entries(parsed.errors);
         if (failures.length > 0) {
           rowErrors.push({
@@ -1510,6 +1510,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           title: admin.verboseName(),
           fields: buildFormFields(admin, {
             values: row,
+            editing: true,
             foreignKeyOptions: await foreignKeyOptionsFor(admin, state.dbSession),
             autocompleteUrls: autocompleteUrlsFor(admin),
             autocompleteLabels: await autocompleteLabelsFor(admin, row, state.dbSession),
@@ -1530,7 +1531,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       const admin = await resolveAdmin(req, res, state, AdminPermission.EDIT);
       if (admin === null) return;
       const identity = String(req.params.identity);
-      if (!admin.canEdit) {
+      const row = admin.canEdit ? await findRow(admin, state.dbSession, identity) : null;
+      if (row === null) {
         html(res, renderNotFound(context(req, state.session, state.visible)), 404);
         return;
       }
@@ -1548,12 +1550,15 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         html(res, renderNotFound(context(req, state.session, state.visible)), 403);
         return;
       }
-      const parsed = parseFormBody(admin, body);
+      const parsed =
+        uploadError === null
+          ? parseFormBody(admin, body, { current: row })
+          : { data: {}, errors: {} };
       await applyUploads(admin, parsed.data, parsed.errors, submission.files, false);
       const foreignKeyOptions = await foreignKeyOptionsFor(admin, state.dbSession);
       const autocompleteLabels = await autocompleteLabelsFor(
         admin,
-        body,
+        uploadError === null ? body : row,
         state.dbSession,
       );
       const rerender = (error: string | null, status: number): void => {
@@ -1563,7 +1568,9 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
             mode: "edit",
             title: admin.verboseName(),
             fields: buildFormFields(admin, {
-              values: body,
+              values: row,
+              ...(uploadError === null ? { submission: body } : {}),
+              editing: true,
               errors: parsed.errors,
               foreignKeyOptions,
               autocompleteUrls: autocompleteUrlsFor(admin),
@@ -1583,6 +1590,10 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       }
       if (Object.keys(parsed.errors).length > 0) {
         rerender("Please fix the highlighted fields.", 400);
+        return;
+      }
+      if (Object.keys(parsed.data).length === 0) {
+        res.redirect(`${prefix}/m/${admin.slug()}/${identity}?ok=updated`);
         return;
       }
       stampActor(
@@ -2032,7 +2043,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       title: admin.verboseNamePlural(),
       actionUrl: `${prefix}/m/${admin.slug()}/import`,
       backUrl: `${prefix}/m/${admin.slug()}`,
-      columns: admin.editableFieldNames(),
+      columns: admin.editableFieldNames("create"),
       error,
       created,
       rowErrors,

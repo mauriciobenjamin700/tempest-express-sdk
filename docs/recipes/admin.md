@@ -202,6 +202,22 @@ const app = await createApp({
     Escrita que o **banco** recusa (unique, FK, `NOT NULL`) volta pelo mesmo
     caminho: `400` com a mensagem no topo do form, nunca `500`.
 
+!!! info "O que um save grava"
+    - **Só o que mudou.** Campo que volta do jeito que foi mostrado fica fora do
+      update. Salvar um formulário sem mexer não grava nada, e um controle que
+      não consegue mostrar o valor inteiro — os segundos de um datetime, um
+      booleano `NULL` — não o arredonda.
+    - **Data e hora são em UTC**, e o rótulo diz isso: `Starts At (UTC)`. Texto
+      sem fuso é lido como UTC, onde quer que o servidor rode.
+    - **Campo vazio é `NULL`** na coluna que aceita. Na coluna `NOT NULL` com
+      default que o banco preenche (`now()`), o formulário de criação deixa a
+      coluna de fora; um default que o formulário mostrou, se for apagado, é
+      pedido de novo.
+    - Colunas **JSON e array** são editadas como texto JSON, e as **binárias**
+      como base64. Uma string JSON mantém as aspas: `"texto"`.
+    - **A chave primária** é digitada no formulário de criação quando o banco não
+      a numera, e não é campo na edição.
+
 ## 4. Segundo fator (opcional)
 
 Um principal que habilitou TOTP passa por `/admin/mfa` depois da senha — o
@@ -574,6 +590,11 @@ reconhecidas são as mesmas que o formulário edita. Cada linha passa pela mesma
 coerção e validação do formulário, e as que falham voltam numa tabela com o
 **número da linha da planilha** (começa em 2, porque a linha 1 é o header) e o
 motivo. As que passam são criadas — import parcial é resultado normal, não erro.
+
+Um arquivo não diz nada sobre a coluna que ele não tem, então ela fica com o
+default. Célula vazia é `NULL`, ou o default na coluna que não aceita `NULL`. Em
+coluna booleana valem `true`/`yes`/`on`/`1` e `false`/`no`/`off`/`0`, em
+maiúsculas ou minúsculas; outra palavra é erro naquela linha, não "não".
 
 !!! tip "O parser respeita a RFC 4180"
     Campo entre aspas pode conter vírgula, quebra de linha e aspas duplicadas, e

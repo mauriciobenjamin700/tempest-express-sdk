@@ -201,6 +201,23 @@ const app = await createApp({
     write the **database** refuses (unique, FK, `NOT NULL`) comes back the same
     way: `400` with the message at the top of the form, never `500`.
 
+!!! info "What a save writes"
+    - **Only what changed.** A field that comes back the way it was rendered is
+      left out of the update. Saving an untouched form writes nothing, and a
+      control that cannot show the whole value — the seconds of a datetime, a
+      `NULL` boolean — does not round it.
+    - **Dates and times are in UTC**, and the label says so:
+      `Starts At (UTC)`. A text with no time zone is read as UTC, wherever the
+      server runs.
+    - **A blank field is `NULL`** in a column that accepts it. In a `NOT NULL`
+      column with a default the database fills in (`now()`), the create form
+      leaves the column out; a default the form did show, once cleared, is
+      asked for again.
+    - **JSON and array** columns are edited as JSON text, and **binary** ones as
+      base64. A JSON string keeps its quotes: `"text"`.
+    - **The primary key** is typed in the create form when the database does not
+      number it, and is not a field when editing.
+
 ## 4. Second factor (optional)
 
 A principal who enrolled TOTP goes through `/admin/mfa` after the password — the
@@ -575,6 +592,11 @@ coercion and validation as the form, and the ones that fail come back in a table
 with the **spreadsheet row number** (starting at 2, since row 1 is the header)
 and the reason. The ones that pass are created — a partial import is a normal
 outcome, not an error.
+
+A file says nothing about a column it does not have, so that column keeps its
+default. A blank cell is `NULL`, or the default in a column that cannot be
+`NULL`. In a boolean column, `true`/`yes`/`on`/`1` and `false`/`no`/`off`/`0` are
+read, in any case; another word is an error on that row, not "no".
 
 !!! tip "The parser follows RFC 4180"
     A quoted field may contain commas, newlines and doubled quotes, and the BOM
