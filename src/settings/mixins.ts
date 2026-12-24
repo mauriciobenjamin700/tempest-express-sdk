@@ -22,6 +22,7 @@
 
 import { z } from "@/schemas/base";
 import { looseBoolean } from "@/schemas/fields";
+import { DEFAULT_MAX_MESSAGE_BYTES } from "@/websockets/attach";
 
 /**
  * Parse an environment string into a boolean — the settings-facing name for
@@ -157,11 +158,7 @@ export const webSocketSettingsShape = {
   WS_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).default(30),
   WS_HEARTBEAT_TIMEOUT_SECONDS: z.coerce.number().int().min(1).default(60),
   WS_MAX_CONNECTIONS_PER_USER: z.coerce.number().int().min(1).default(5),
-  WS_MAX_MESSAGE_BYTES: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .default(64 * 1024),
+  WS_MAX_MESSAGE_BYTES: z.coerce.number().int().min(1).default(DEFAULT_MAX_MESSAGE_BYTES),
 } as const;
 
 /**

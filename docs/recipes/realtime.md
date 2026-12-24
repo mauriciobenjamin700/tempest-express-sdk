@@ -35,7 +35,33 @@ hub.broadcast({ type: "news", data: { id: 1 } }, "news"); // só assinantes do t
 ```
 
 `hub` oferece `sendTo(userId, envelope)`, `broadcast(envelope, topic?)`,
-`subscribe`/`unsubscribe`, `onlineUsers()`, `connectionCount()`.
+`subscribe`/`unsubscribe`, `onlineUsers()`, `connectionCount()`. `sendTo` e
+`broadcast` devolvem quantas conexões receberam a mensagem.
+
+### O que acontece quando algo dá errado
+
+Você não precisa proteger o servidor dos clientes: uma conexão quebrada custa só
+aquela conexão.
+
+| Situação | Resultado |
+| --- | --- |
+| `authenticate` devolve `null`, lança ou rejeita | Fechada com `1008`; a exceção vai para o log. |
+| O cliente envia antes de `authenticate` terminar | Guardado e entregue ao `onMessage` em ordem. |
+| Ele envia mais de 32 mensagens (ou 4 × `maxMessageBytes`) nesse intervalo | Fechada com `1008`. |
+| Uma mensagem maior que `maxMessageBytes` (64 KiB por padrão) | Fechada com `1009`. |
+| `onMessage` lança ou rejeita | Vai para o log; a conexão continua aberta. |
+| O cliente para de ler e deixa mais de `maxBufferedBytes` (4 MiB por padrão) sem ler | A conexão é derrubada. |
+
+Os dois limites são opções:
+
+```ts
+const hub = new WebSocketHub({ maxPerUser: 5, maxBufferedBytes: 1024 * 1024 });
+
+await attachWebSocketHub(server, hub, {
+  maxMessageBytes: settings.WS_MAX_MESSAGE_BYTES,
+  heartbeatSeconds: settings.WS_HEARTBEAT_SECONDS,
+});
+```
 
 ## SSE
 

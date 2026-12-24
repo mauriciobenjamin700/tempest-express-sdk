@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { JSONLogger } from "@/core";
 import type { WSEnvelope } from "@/websockets/schemas";
 
 /** The minimal socket surface the hub needs. */
@@ -16,6 +17,12 @@ export interface WebSocketLike {
   send(data: string): void;
   /** Close the socket, optionally with a status code. */
   close(code?: number): void;
+  /** Bytes accepted by `send` and not yet handed to the network. */
+  readonly bufferedAmount?: number;
+  /** Connection state, as the WebSocket API numbers it (`1` is open). */
+  readonly readyState?: number;
+  /** Drop the socket without the closing handshake. */
+  terminate?(): void;
 }
 
 /** A registered live connection. */
@@ -34,18 +41,34 @@ export interface WebSocketConnection {
 export interface WebSocketHubOptions {
   /** Max simultaneous connections per user (oldest evicted). Default 5. */
   maxPerUser?: number;
+  /**
+   * Bytes a connection may leave unread before it is dropped. Default 4 MiB.
+   *
+   * A peer that stops reading keeps every message sent to it in this process's
+   * memory, so without a limit one stalled client grows the server until it dies.
+   */
+  maxBufferedBytes?: number;
 }
+
+/** `readyState` of a socket that accepts data, in the WebSocket API numbering. */
+const OPEN = 1;
+
+const DEFAULT_MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+
+const logger = new JSONLogger("tempest_express_sdk.websockets");
 
 export class WebSocketHub {
   private readonly byId = new Map<string, WebSocketConnection>();
   private readonly byUser = new Map<string, Set<string>>();
   private readonly maxPerUser: number;
+  private readonly maxBufferedBytes: number;
 
   /**
-   * @param options - Per-user connection cap.
+   * @param options - Per-user connection cap and unread-bytes limit.
    */
   constructor(options: WebSocketHubOptions = {}) {
     this.maxPerUser = options.maxPerUser ?? 5;
+    this.maxBufferedBytes = options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES;
   }
 
   /**
@@ -91,8 +114,8 @@ export class WebSocketHub {
     }
     try {
       connection.ws.close(code);
-    } catch {
-      // socket already closed — ignore.
+    } catch (error) {
+      logger.debug("WebSocket was already closed", { connectionId, error });
     }
   }
 
@@ -106,8 +129,30 @@ export class WebSocketHub {
     this.byId.get(connectionId)?.topics.delete(topic);
   }
 
-  /** Serialize and send an envelope to a single connection. */
+  /**
+   * Send a serialized envelope to one connection.
+   *
+   * A socket that is closing is skipped, because `ws` accepts data for it without an
+   * error and drops it. A socket over {@link WebSocketHubOptions.maxBufferedBytes} is
+   * terminated rather than closed: its peer is not reading, so it would never see the
+   * close frame, and the buffer would stay allocated until the handshake timed out.
+   *
+   * @param connection - The target connection.
+   * @param payload - The serialized envelope.
+   * @returns Whether the socket took the message.
+   */
   private deliver(connection: WebSocketConnection, payload: string): boolean {
+    const { bufferedAmount = 0, readyState = OPEN } = connection.ws;
+    if (readyState !== OPEN) return false;
+    if (bufferedAmount > this.maxBufferedBytes) {
+      logger.warning("WebSocket client is not reading; connection dropped", {
+        connectionId: connection.id,
+        bufferedAmount,
+      });
+      this.unregister(connection.id);
+      connection.ws.terminate?.();
+      return false;
+    }
     try {
       connection.ws.send(payload);
       return true;
