@@ -35,7 +35,33 @@ hub.broadcast({ type: "news", data: { id: 1 } }, "news"); // only topic subscrib
 ```
 
 `hub` offers `sendTo(userId, envelope)`, `broadcast(envelope, topic?)`,
-`subscribe`/`unsubscribe`, `onlineUsers()`, `connectionCount()`.
+`subscribe`/`unsubscribe`, `onlineUsers()`, `connectionCount()`. `sendTo` and
+`broadcast` return how many connections took the message.
+
+### What happens when something goes wrong
+
+You do not need to protect the server from its clients: a broken connection only
+costs that connection.
+
+| Situation | Result |
+| --- | --- |
+| `authenticate` returns `null`, throws or rejects | Closed with `1008`; an exception is logged. |
+| The client sends before `authenticate` finishes | Kept, and delivered to `onMessage` in order. |
+| It sends more than 32 messages (or 4 × `maxMessageBytes`) in that time | Closed with `1008`. |
+| A message larger than `maxMessageBytes` (64 KiB by default) | Closed with `1009`. |
+| `onMessage` throws or rejects | Logged; the connection stays open. |
+| A client stops reading and leaves more than `maxBufferedBytes` (4 MiB by default) unread | The connection is dropped. |
+
+Both limits are options:
+
+```ts
+const hub = new WebSocketHub({ maxPerUser: 5, maxBufferedBytes: 1024 * 1024 });
+
+await attachWebSocketHub(server, hub, {
+  maxMessageBytes: settings.WS_MAX_MESSAGE_BYTES,
+  heartbeatSeconds: settings.WS_HEARTBEAT_SECONDS, // 0 turns it off
+});
+```
 
 ## SSE
 
@@ -47,19 +73,40 @@ import { SSEBroker, sseResponse } from "tempest-express-sdk";
 
 const broker = new SSEBroker();
 
-app.get("/api/feed", (req, res) => {
-  const stream = broker.register("feed");
-  req.on("close", () => broker.unregister("feed", stream));
-  void sseResponse(req, res, stream);
+app.get("/api/feed", async (req, res) => {
+  await sseResponse(req, res, broker.register("feed"));
 });
 
 // Publish to every subscriber of the channel:
 broker.publish("feed", { price: 42 }, "tick");
 ```
 
+When the client disconnects, `sseResponse` closes the stream and the stream leaves the
+broker. There is nothing to clean up.
+
+To run something at that moment, use `stream.onClose(...)`:
+
+```ts hl_lines="3"
+app.get("/api/feed", async (req, res) => {
+  const stream = broker.register("feed");
+  stream.onClose(() => console.log("one reader less"));
+  await sseResponse(req, res, stream);
+});
+```
+
+!!! warning "Do not listen to the request"
+    `req` emits `close` as soon as its body was read. In a `POST`, that is before the
+    first event, and the stream would end empty.
+
 !!! tip "Heartbeat"
     `EventStream` sends a periodic `: ping` comment (15s by default) to keep the
-    connection alive. Configure with `new SSEBroker({ heartbeatSeconds })`.
+    connection alive. Configure with `new SSEBroker({ heartbeatSeconds })`; `null` or `0`
+    turns it off.
+
+!!! info "A client that stops reading"
+    Events are sent at the pace the client reads. One that leaves more than 4 MiB unread
+    is dropped, so it cannot exhaust the server memory, and the browser reconnects by
+    itself. Change the limit with `new SSEBroker({ maxBufferedBytes })`.
 
 ## Multi-replica with Redis
 
@@ -80,9 +127,7 @@ await sub.connect();
 const broker = new RedisSSEBroker(pub, sub);
 
 app.get("/api/feed", async (req, res) => {
-  const stream = await broker.register("feed");
-  req.on("close", () => void broker.unregister("feed", stream));
-  void sseResponse(req, res, stream);
+  await sseResponse(req, res, await broker.register("feed"));
 });
 
 await broker.publish("feed", { price: 42 }, "tick"); // reaches every replica

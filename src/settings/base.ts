@@ -49,8 +49,54 @@ export const baseAppSettingsSchema = z.object(baseAppSettingsShape);
 /** The parsed shape of {@link baseAppSettingsSchema}. */
 export type BaseAppSettings = z.infer<typeof baseAppSettingsSchema>;
 
+/** The object schema behind a settings schema, or `null` when it is not an object. */
+function objectSchema(schema: z.ZodType): z.ZodObject | null {
+  let current: unknown = schema;
+  while (current instanceof z.ZodPipe) current = current.in;
+  return current instanceof z.ZodObject ? current : null;
+}
+
+/**
+ * Whether an empty variable is the value the field asked for.
+ *
+ * That is only so for a string field with neither a default nor `.optional()`: it has
+ * nothing else to fall back to, and its own rules (`.min(1)`) say if empty will do.
+ */
+function wantsEmptyText(field: z.ZodType): boolean {
+  return !field.safeParse(undefined).success && field.safeParse("").data === "";
+}
+
+/**
+ * Drop the variables that are set to nothing.
+ *
+ * `PORT=` in a `.env` file, or an unset variable forwarded by Docker Compose, reaches
+ * the process as an empty string. Coercing it gives `0`, and a default does not apply
+ * because the variable exists.
+ *
+ * @param schema - The settings schema.
+ * @param env - The environment source.
+ * @returns The variables that hold a value.
+ */
+function withoutBlanks(
+  schema: z.ZodType,
+  env: NodeJS.ProcessEnv,
+): Record<string, string | undefined> {
+  const shape: Record<string, unknown> = objectSchema(schema)?.shape ?? {};
+  return Object.fromEntries(
+    Object.entries(env).filter(([name, value]) => {
+      if (value === undefined || value.trim() !== "") return true;
+      const field = shape[name];
+      return field instanceof z.ZodType && wantsEmptyText(field);
+    }),
+  );
+}
+
 /**
  * Parse and freeze settings from an environment source.
+ *
+ * A variable set to an empty value counts as absent, whatever its type: the default
+ * applies, or the parse fails when the field is required. The exception is a string
+ * field that has neither a default nor `.optional()`, which receives the empty string.
  *
  * Extend the base shape with project fields:
  *
@@ -69,5 +115,5 @@ export function loadSettings<S extends z.ZodType>(
   schema: S,
   env: NodeJS.ProcessEnv = process.env,
 ): Readonly<z.infer<S>> {
-  return Object.freeze(schema.parse(env));
+  return Object.freeze(schema.parse(withoutBlanks(schema, env)));
 }

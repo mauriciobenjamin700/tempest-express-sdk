@@ -5,7 +5,7 @@ page you'll have a live server with **interactive documentation** generated for
 you. 🚀
 
 !!! info "Prerequisites"
-    You need Node.js **≥ 20** installed. If you don't yet, go back to
+    You need Node.js **≥ 20.12** installed. If you don't yet, go back to
     [Installing Node.js](node.md). A little
     [JavaScript/TypeScript](javascript.md) helps, but we'll explain every line.
 

@@ -67,6 +67,48 @@ logs.close(); // removes the sink and closes the streams
 The SDK error handlers already mark 500 responses with `http_500`, so they land
 in `500.log` automatically.
 
+A file that cannot be written (no permission, full disk) is reported in **one**
+warning and skipped until the process restarts. Your API keeps answering, and the
+records keep going to stdout/stderr.
+
+### What each line holds
+
+```ts
+import { JSONLogger } from "tempest-express-sdk";
+
+const logger = new JSONLogger("app.orders");
+
+try {
+  await charge(order);
+} catch (error) {
+  logger.error("Charge failed", { orderId: order.id, error });
+}
+```
+
+```json
+{
+  "timestamp": "2026-12-24T12:00:00.000Z",
+  "level": "error",
+  "logger": "app.orders",
+  "message": "Charge failed",
+  "requestId": "6f1c…",
+  "orderId": 42,
+  "error": { "name": "Error", "message": "card refused", "stack": "Error: card refused\n    at …" }
+}
+```
+
+Pass the error itself, not `String(error)`: its name, message, stack and `cause` are
+written. The other fields of an error stay out, because a database error carries the
+parameters of the statement that failed.
+
+Logging **never throws**: a `bigint` becomes a string and a circular reference becomes
+`"[Circular]"`.
+
+!!! tip "Writing your own sink"
+    `addLogSink` hands you the record with its original values. Turn it into text with
+    `serializeLogRecord(record)`, which has the same guarantees, instead of
+    `JSON.stringify(record)`.
+
 ---
 
 ## 3. Logs read endpoint
@@ -96,4 +138,5 @@ pair with `logEntrySchema` to type each item.
 - `sendFileDownload` (Range/206) and `sendBytesDownload`; `resolveDownloadPath`
   against traversal.
 - `configureFileLogging({ dir })` → per-level + `500.log`; `close()` on shutdown.
+- `logger.error("…", { error })` writes the whole error, and logging never throws.
 - `makeLogsRouter({ dir, guards })` → paginated read. ✅

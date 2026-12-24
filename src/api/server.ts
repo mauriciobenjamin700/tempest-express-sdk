@@ -18,6 +18,7 @@ import {
   mountSwaggerUi,
 } from "@/api/docs";
 import {
+  REQUEST_ID_HEADER,
   type RegisterExceptionHandlersOptions,
   registerExceptionHandlers,
   requestIdMiddleware,
@@ -27,6 +28,7 @@ import {
   type HealthRouterOptions,
   makeHealthRouter,
 } from "@/api/health";
+import { IDEMPOTENCY_HEADER } from "@/api/middlewares/idempotency";
 import {
   type GenerateOpenApiOptions,
   type OpenAPIRegistry,
@@ -95,23 +97,40 @@ export interface CreateAppOptions {
   jsonLimit?: string;
 }
 
-/** Minimal CORS middleware (no external dependency). */
+/** The request headers a page of another origin may send: the ones the SDK reads. */
+const CORS_ALLOWED_HEADERS = [
+  "Content-Type",
+  "Authorization",
+  REQUEST_ID_HEADER,
+  IDEMPOTENCY_HEADER,
+].join(",");
+
+/**
+ * Minimal CORS middleware (no external dependency).
+ *
+ * `"*"` allows every origin whether it comes alone or in the list a CSV setting
+ * produces. It is answered as a literal `*`, never by repeating the origin of the
+ * request, and `Access-Control-Allow-Credentials` is never sent: a page of another site
+ * can read public responses, not what a cookie unlocks.
+ *
+ * @param origins - One origin, a list, or `"*"`.
+ * @returns The middleware, which also answers preflight requests.
+ */
 function corsMiddleware(origins: string | string[]): RequestHandler {
-  const allowAll = origins === "*";
   const allowList = new Set(Array.isArray(origins) ? origins : [origins]);
+  const allowAll = allowList.has("*");
   return (req, res, next) => {
     const origin = req.header("origin");
     if (allowAll) {
       res.setHeader("Access-Control-Allow-Origin", "*");
-    } else if (origin && allowList.has(origin)) {
-      res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Vary", "Origin");
+    } else {
+      res.vary("Origin");
+      if (origin && allowList.has(origin)) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+      }
     }
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
-    res.setHeader(
-      "Access-Control-Allow-Headers",
-      "Content-Type,Authorization,X-Request-ID",
-    );
+    res.setHeader("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS);
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
       return;
@@ -192,12 +211,20 @@ export interface RunServerOptions {
  * @param app - The Express application from {@link createApp}.
  * @param options - Host and port.
  * @returns A promise resolving to the live HTTP server once listening.
+ * @throws {Error} When the address cannot be bound, e.g. `EADDRINUSE` for a port that
+ *   is taken. Express hands that error to the same callback it calls on success.
  */
 export function runServer(app: Express, options: RunServerOptions = {}): Promise<Server> {
   const host = options.host ?? "127.0.0.1";
-  const port = options.port ?? 8000;
-  return new Promise((resolve) => {
-    const server = app.listen(port, host, () => {
+  const requestedPort = options.port ?? 8000;
+  return new Promise((resolve, reject) => {
+    const server = app.listen(requestedPort, host, (error?: Error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      const address = server.address();
+      const port = typeof address === "object" ? address?.port : requestedPort;
       logger.info("Server listening", { host, port });
       resolve(server);
     });

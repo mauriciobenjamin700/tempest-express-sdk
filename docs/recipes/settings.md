@@ -33,6 +33,23 @@ settings.CORS_ORIGINS; // string[] (CSV → lista)
 Um valor ausente cai no default; um valor malformado (porta não-numérica, enum
 inválido) lança `ZodError` no boot — falha cedo, não em produção. ✅
 
+!!! tip "Usando um arquivo `.env`"
+    O `loadSettings` lê o ambiente, não arquivos. Carregue o arquivo uma linha antes, como
+    faz o projeto gerado pelo CLI:
+    `if (existsSync(".env")) process.loadEnvFile(".env");`
+
+### Variável vazia é variável ausente
+
+`PORT=` no `.env`, ou uma variável não definida que o Docker Compose repassa, chega como
+texto vazio. O `loadSettings` trata isso como ausente, para qualquer tipo:
+
+| Campo | `CAMPO=` vira |
+| --- | --- |
+| Com default (`PORT`, `HOST`, `CORS_ORIGINS`…) | O default. |
+| `.optional()` | `undefined`. |
+| Obrigatório de outro tipo (`z.coerce.number()`) | `ZodError` no boot. |
+| Obrigatório de texto (`z.string()`) | `""` — use `z.string().min(1)` para recusar. |
+
 ---
 
 ## 2. Compondo fragmentos por domínio
@@ -146,6 +163,10 @@ schema.parse({}).TAGS;                     // ["a", "b"]
 
 É o mesmo mecanismo do `CORS_ORIGINS` e dos `UPLOAD_ALLOWED_*`.
 
+!!! tip "Lista vazia quando existe default"
+    `TAGS=` é ausente, então cai no default. Para dizer "nenhum", escreva só a vírgula:
+    `TAGS=,` vira `[]`. É assim que se fecha o CORS pelo ambiente: `CORS_ORIGINS=,`.
+
 ---
 
 ## 4. Uma service completa
@@ -199,4 +220,5 @@ const jwt = new JWTUtils(settings.JWT_SECRET, {
   defaults do `tempest-fastapi-sdk`.
 - `envBoolean` (o mesmo helper que o `looseBoolean`) corrige o parse de
   booleanos e recusa token desconhecido; `envList` transforma CSV em lista.
-- Um valor inválido falha **no boot**, não em produção. 🚀
+- Uma variável vazia conta como ausente; um valor inválido falha **no boot**, não em
+  produção. 🚀

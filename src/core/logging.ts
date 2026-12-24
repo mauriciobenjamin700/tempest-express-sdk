@@ -25,8 +25,83 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
 /** Free-form structured context merged into the emitted record. */
 export type LogExtra = Record<string, unknown>;
 
-/** A sink receiving every emitted record (for file routing, shipping, …). */
+/**
+ * A sink receiving every emitted record (for file routing, shipping, …).
+ *
+ * The record holds the values as they were logged, `Error` instances included. Write
+ * it with {@link serializeLogRecord}: `JSON.stringify` throws on some of them.
+ */
 export type LogSink = (level: LogLevel, record: Record<string, unknown>) => void;
+
+/**
+ * Values one record may hold before the rest is cut. It keeps a call that logs a
+ * request or a socket, whose object graph has no practical end, from stalling the
+ * process.
+ */
+const MAX_LOGGED_VALUES = 20_000;
+
+/** The part of an error a log line needs, since `JSON.stringify` writes one as `{}`. */
+function describeError(error: Error): Record<string, unknown> {
+  return {
+    name: error.name,
+    message: error.message,
+    stack: error.stack,
+    ...(error.cause !== undefined && { cause: error.cause }),
+    ...(error instanceof AggregateError && { errors: error.errors }),
+  };
+}
+
+/**
+ * Copy a value into one `JSON.stringify` accepts.
+ *
+ * @param value - Any value.
+ * @param ancestors - The objects that contain it, to detect a cycle.
+ * @param budget - How many more values the record may hold; decremented in place.
+ * @returns The copy, with a short marker in place of what cannot be written.
+ */
+function toLoggable(
+  value: unknown,
+  ancestors: readonly object[],
+  budget: { left: number },
+): unknown {
+  if (typeof value === "bigint") return value.toString();
+  if (typeof value !== "object" || value === null) return value;
+  if (ancestors.includes(value)) return "[Circular]";
+  if (budget.left <= 0) return "[Truncated]";
+  const path = [...ancestors, value];
+  const copy = (child: unknown): unknown => {
+    budget.left -= 1;
+    return toLoggable(child, path, budget);
+  };
+  try {
+    if ("toJSON" in value && typeof value.toJSON === "function") {
+      return copy(value.toJSON());
+    }
+    if (Array.isArray(value)) return value.map(copy);
+    const source = value instanceof Error ? describeError(value) : value;
+    return Object.fromEntries(
+      Object.entries(source).map(([key, child]) => [key, copy(child)]),
+    );
+  } catch (error) {
+    return `[Unserializable: ${String(error)}]`;
+  }
+}
+
+/**
+ * Write a log record as one line of JSON, whatever it holds.
+ *
+ * A log call sits on error paths, where throwing replaces the failure being reported
+ * with one about logging. So a `bigint` becomes a string, a cycle and a getter that
+ * throws become a marker, and an `Error` keeps its name, message, stack, `cause` and
+ * the errors an `AggregateError` groups. Its other fields are left out: a database
+ * error carries the parameters of the statement that failed.
+ *
+ * @param record - The record to write.
+ * @returns The JSON, without a trailing line break.
+ */
+export function serializeLogRecord(record: Record<string, unknown>): string {
+  return JSON.stringify(toLoggable(record, [], { left: MAX_LOGGED_VALUES }));
+}
 
 const sinks: LogSink[] = [];
 
@@ -78,7 +153,7 @@ export class JSONLogger {
   }
 
   /**
-   * Emit a record at `level` when it clears the configured threshold.
+   * Emit a record at `level` when it clears the configured threshold. Never throws.
    *
    * @param level - The record severity.
    * @param message - The human-readable message.
@@ -87,13 +162,14 @@ export class JSONLogger {
   log(level: LogLevel, message: string, extra?: LogExtra): void {
     if (LEVEL_ORDER[level] < LEVEL_ORDER[this.level]) return;
     const record: Record<string, unknown> = {
+      timestamp: new Date().toISOString(),
       level,
       logger: this.name,
       message,
       requestId: getRequestId(),
       ...extra,
     };
-    const line = JSON.stringify(record);
+    const line = serializeLogRecord(record);
     if (level === "error") process.stderr.write(`${line}\n`);
     else process.stdout.write(`${line}\n`);
     for (const sink of sinks) {

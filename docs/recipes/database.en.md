@@ -408,11 +408,13 @@ import {
   getConditions,
   getPaginationConditions,
   paginationFilterSchema,
+  z,
 } from "tempest-express-sdk";
 import { UserRepository } from "@/db/repositories/userRepository";
 
 const userFilterSchema = paginationFilterSchema.extend({
-  name: paginationFilterSchema.shape.orderBy, // optional string → ilike by convention
+  orderBy: z.enum(["name", "createdAt"]).optional(), // the columns a client may sort by
+  name: z.string().optional(), // exact match; section 4 shows `ilike`
 });
 
 router.get("/api/users", async (req, res) => {

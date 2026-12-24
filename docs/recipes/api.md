@@ -100,6 +100,19 @@ const app = await createApp({
     apenas quando outro host precisa alcançar o serviço (ex.: um front num
     container separado).
 
+!!! tip "Porta ocupada"
+    `runServer` rejeita quando não consegue escutar no endereço (`EADDRINUSE`,
+    `EACCES`). Com `await runServer(...)` no topo do `main.ts`, o processo termina com o
+    erro na tela em vez de ficar de pé sem atender ninguém.
+
+!!! info "CORS com `*`"
+    `"*"` vale sozinho ou dentro da lista, então dá para passar `settings.CORS_ORIGINS`
+    direto. A resposta leva um `*` literal e nunca libera credenciais: outro site lê o
+    que é público, não o que depende de cookie.
+
+!!! info "Headers que uma página de outra origem pode enviar"
+    `Content-Type`, `Authorization`, `X-Request-ID` e `Idempotency-Key`.
+
 !!! note "`checks` é uma lista de `{ name, check }`"
     Cada probe é `{ name: string, check: () => Promise<boolean> | boolean }`. O
     `/health` roda todas, expõe o resultado em `checks` (`{ [name]: boolean }`) e

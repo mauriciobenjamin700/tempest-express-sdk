@@ -23,15 +23,36 @@ Disponíveis: `isValidCpf`, `isValidCnpj`, `isValidCpfCnpj`, `isValidCep`,
 `isValidPhoneBr`, mais os `normalize*` correspondentes (que lançam em entrada
 inválida).
 
-## Campos Zod
+## CNPJ com letras
 
-Cada documento tem um campo Zod que valida **e** normaliza para dígitos:
+Desde julho de 2026 a Receita Federal emite CNPJs com letras nas doze primeiras posições.
+Os dois dígitos verificadores continuam sendo números. Nada muda no seu código, as mesmas
+funções leem os dois:
 
 ```ts
-import { cpfField, phoneBrField, ufField, z } from "tempest-express-sdk";
+import { isValidCnpj, normalizeCnpj } from "tempest-express-sdk";
+
+isValidCnpj("11.222.333/0001-81"); // true
+isValidCnpj("12.ABC.345/01DE-35"); // true
+normalizeCnpj("12.abc.345/01de-35"); // "12ABC34501DE35"
+```
+
+A forma normalizada fica sempre em maiúsculas e sem máscara, então a mesma empresa nunca
+aparece no banco escrita de dois jeitos.
+
+!!! tip "Guarde como texto"
+    Use `column.varchar(14)`. Uma coluna numérica, ou o `onlyDigits`, perde as letras.
+
+## Campos Zod
+
+Cada documento tem um campo Zod que valida **e** normaliza, tirando a máscara:
+
+```ts
+import { cnpjField, cpfField, phoneBrField, ufField, z } from "tempest-express-sdk";
 
 const customerSchema = z.object({
   cpf: cpfField, // "529.982.247-25" → "52998224725"
+  cnpj: cnpjField.optional(), // "12.abc.345/01de-35" → "12ABC34501DE35"
   phone: phoneBrField,
   uf: ufField, // "sp" → "SP"
 });

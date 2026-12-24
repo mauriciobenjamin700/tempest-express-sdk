@@ -5,7 +5,7 @@ página você vai ter um servidor no ar com **documentação interativa** gerada
 sozinha. 🚀
 
 !!! info "Pré-requisitos"
-    Você precisa do Node.js **≥ 20** instalado. Se ainda não tem, volte em
+    Você precisa do Node.js **≥ 20.12** instalado. Se ainda não tem, volte em
     [Instalando o Node.js](node.md). Um pouco de familiaridade com
     [JavaScript/TypeScript](javascript.md) ajuda, mas vamos explicar cada linha.
 

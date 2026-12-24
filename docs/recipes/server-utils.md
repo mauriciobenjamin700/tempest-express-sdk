@@ -31,11 +31,52 @@ import { HTTPClient, RetryPolicy } from "tempest-express-sdk";
 
 const http = new HTTPClient({
   baseUrl: "https://api.exemplo.com",
-  retryPolicy: new RetryPolicy(3, 200),   // 3 tentativas, backoff base 200ms
+  retryPolicy: new RetryPolicy(3, 200),   // até 3 novas tentativas, backoff base 200ms
   breakerThreshold: 5,                     // abre após 5 falhas seguidas
 });
 
 const res = await http.get("/status");
+```
+
+### O que é repetido
+
+Uma requisição que falhou pode ter feito o trabalho mesmo assim: o que se perdeu foi a
+resposta. Por isso só é repetido o que pode ser feito de novo sem duplicar nada, em falha
+de rede, timeout ou nos status `429`, `500`, `502`, `503` e `504`:
+
+| Requisição | Repete? |
+| --- | --- |
+| `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE` | Sim. |
+| `POST`, `PATCH` | Não. |
+| Qualquer uma com o header `Idempotency-Key` | Sim: o servidor reconhece a repetição. |
+| Uma cujo corpo é um stream | Não: a primeira tentativa já o consumiu. |
+
+```ts hl_lines="4"
+import { randomUUID } from "node:crypto";
+
+await http.post("/charges", {
+  headers: { "Idempotency-Key": randomUUID() },
+  body: JSON.stringify({ amount: 1990 }),
+});
+```
+
+Se a API não tem esse header e repetir um `POST` não faz mal, ligue para o client inteiro
+com `retryNonIdempotent: true`.
+
+O client também respeita o `Retry-After`. Quando o servidor pede uma espera maior que o
+`timeoutMs`, você recebe a resposta dele na hora e decide.
+
+### Timeout e cancelamento
+
+O `timeoutMs` (30s por padrão) é o maior **silêncio** aceito, não o tempo total: ele
+limita a espera pela resposta e cada espera por mais um pedaço do corpo. Um download
+longo continua enquanto chegam dados, e um que trava falha com `TimeoutError`.
+
+Passe um `signal` para desistir antes. Ele encerra a requisição, as novas tentativas e a
+leitura do corpo:
+
+```ts
+const res = await http.get("/report", { signal: controller.signal });
 ```
 
 ## Web Push (VAPID)

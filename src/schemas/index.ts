@@ -28,6 +28,7 @@ export {
   nonEmptyStrField,
   nonNegativeFloatField,
   nonNegativeIntField,
+  optionalLooseBoolean,
   percentField,
   portField,
   positiveFloatField,

@@ -34,10 +34,18 @@ export interface SlowQueryOptions {
   loggerName?: string;
 }
 
+/** Milliseconds elapsed since a `process.hrtime.bigint()` reading. */
+function elapsedSince(start: bigint): number {
+  return Number(process.hrtime.bigint() - start) / 1e6;
+}
+
 /**
  * Wrap an `AsyncDriver` so slow statements are logged. The returned driver is a
  * drop-in for {@link AsyncEngine}; `iterate` and `reserve` (transactions) are
  * preserved and their statements timed too.
+ *
+ * An `iterate` is timed by what the database took to hand over the rows. What the caller
+ * does between two rows does not make the query slow.
  *
  * @param driver - The driver to wrap.
  * @param options - Threshold, level and whether to log params.
@@ -54,45 +62,56 @@ export function wrapWithSlowQueryLog(
     options.loggerName ?? "tempest_express_sdk.db.slow_query",
   );
 
-  // Wrap a given `execute` with timing so both the pooled driver and any
-  // reserved (transaction-pinned) connection log slow statements correctly.
-  const timed = (exec: AsyncDriver["execute"]): AsyncDriver["execute"] => {
-    return async (sql, params) => {
-      const start = process.hrtime.bigint();
-      try {
-        return await exec(sql, params);
-      } finally {
-        const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
-        if (durationMs >= thresholdMs) {
-          logger.log(level, "slow query", {
-            sql,
-            durationMs: Math.round(durationMs * 1000) / 1000,
-            ...(logParameters ? { params } : {}),
-          });
-        }
-      }
-    };
+  const report = (sql: string, params: readonly unknown[], durationMs: number): void => {
+    if (durationMs < thresholdMs) return;
+    logger.log(level, "slow query", {
+      sql,
+      durationMs: Math.round(durationMs * 1000) / 1000,
+      ...(logParameters ? { params } : {}),
+    });
   };
 
-  const wrapped: AsyncDriver = {
-    execute: timed(driver.execute.bind(driver)),
-    close: () => driver.close(),
-  };
-  if (driver.iterate) {
-    wrapped.iterate = (sql, params) => driver.iterate?.(sql, params) as never;
-  }
-  if (driver.reserve) {
-    wrapped.reserve = async () => {
-      const reserved = await driver.reserve?.();
-      if (!reserved) throw new Error("driver.reserve() returned nothing");
-      return {
-        execute: timed(reserved.execute.bind(reserved)),
-        close: () => reserved.close(),
-        release: () => reserved.release(),
-        ...(reserved.iterate
-          ? { iterate: (sql, params) => reserved.iterate?.(sql, params) as never }
-          : {}),
+  const timed = (target: AsyncDriver): AsyncDriver => {
+    const wrapped: AsyncDriver = {
+      execute: async (sql, params) => {
+        const start = process.hrtime.bigint();
+        try {
+          return await target.execute(sql, params);
+        } finally {
+          report(sql, params, elapsedSince(start));
+        }
+      },
+      close: () => target.close(),
+    };
+    const iterate = target.iterate?.bind(target);
+    if (iterate) {
+      wrapped.iterate = async function* (sql, params) {
+        let durationMs = 0;
+        const rows = iterate(sql, params);
+        try {
+          while (true) {
+            const start = process.hrtime.bigint();
+            const next = await rows.next().finally(() => {
+              durationMs += elapsedSince(start);
+            });
+            if (next.done) return;
+            yield next.value;
+          }
+        } finally {
+          report(sql, params, durationMs);
+          await rows.return?.();
+        }
       };
+    }
+    return wrapped;
+  };
+
+  const wrapped = timed(driver);
+  const reserve = driver.reserve?.bind(driver);
+  if (reserve) {
+    wrapped.reserve = async () => {
+      const reserved = await reserve();
+      return { ...timed(reserved), release: () => reserved.release() };
     };
   }
   return wrapped;

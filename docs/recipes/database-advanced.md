@@ -82,6 +82,31 @@ await relay.run(1000); // drena a cada 1s; relay.stop() encerra
 Falhas incrementam `attempts` e reagendam com backoff (`availableAt`); após
 `maxAttempts` a linha vira `failed` com o `lastError`.
 
+Dá para rodar um relay em cada réplica do serviço. O relay **reserva** cada evento antes
+de publicar, então os outros não mexem nele. Se ele morrer no meio, o evento volta depois
+de `leaseMs` (5 minutos por padrão) e outro relay publica:
+
+```ts
+new OutboxRelay(repository, publish, { leaseMs: 60_000 });
+```
+
+!!! tip "O `leaseMs` precisa ser maior que a publicação mais lenta"
+    Quando o `publish` demora mais que o `leaseMs`, outro relay entende que o primeiro
+    morreu, e o evento sai duas vezes.
+
+Para encerrar, espere a promise do `run` antes de fechar o engine. Ela resolve quando a
+passada atual termina:
+
+```ts hl_lines="4-5"
+const running = relay.run(1000);
+
+process.on("SIGTERM", async () => {
+  relay.stop();
+  await running;
+  await engine.close();
+});
+```
+
 ---
 
 ## 3. Trilha de auditoria
@@ -183,7 +208,7 @@ const engine = new AsyncEngine(timed, "sqlite");
 ## 6. Backup do banco
 
 `backupDatabase` detecta o dialeto pela URL: `pg_dump` no Postgres (precisa do
-binário no `PATH`), cópia de arquivo no SQLite.
+binário no `PATH`), `VACUUM INTO` no SQLite.
 
 ```ts
 import { backupDatabase } from "tempest-express-sdk";
@@ -196,7 +221,18 @@ await backupDatabase(
 );
 ```
 
-SQLite em memória lança erro (nada a copiar).
+Dá para fazer o backup com o serviço no ar: o SQLite inclui o que ainda está no arquivo
+`-wal`, que uma cópia do arquivo deixaria de fora. O backup só toma o lugar do anterior
+quando está completo.
+
+A senha do Postgres vai para o `pg_dump` pelo ambiente, nunca pelos argumentos, que
+qualquer usuário da máquina consegue listar. Ela também não aparece nos erros.
+
+SQLite em memória lança erro (nada a copiar), e um arquivo que não existe também.
+
+!!! note "O caminho é o mesmo que o engine usa"
+    `sqlite://./app.db` e `sqlite:///app.db` são **relativos** ao diretório atual. Um
+    caminho absoluto tem quatro barras: `sqlite:////var/lib/app.db`.
 
 ## Recapitulando
 

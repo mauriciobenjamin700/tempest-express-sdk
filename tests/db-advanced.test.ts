@@ -67,6 +67,34 @@ describe("snapshot + diffSnapshots", () => {
     expect(diff).toEqual({ name: { before: "Ana", after: "Ana Maria" } });
   });
 
+  it("sees a JSON column that was edited in place", () => {
+    const row = { settings: { theme: { dark: false }, tags: ["a"] }, at: new Date(0) };
+    const before = snapshot(row);
+    row.settings.theme.dark = true;
+    row.settings.tags.push("b");
+    row.at.setTime(1000);
+    expect(diffSnapshots(before, snapshot(row))).toEqual({
+      settings: {
+        before: { theme: { dark: false }, tags: ["a"] },
+        after: { theme: { dark: true }, tags: ["a", "b"] },
+      },
+      at: { before: new Date(0), after: new Date(1000) },
+    });
+  });
+
+  it("does not report the order of the keys as a change", () => {
+    const before = { settings: { a: 1, b: { c: 1, d: 2 } } };
+    const after = { settings: { b: { d: 2, c: 1 }, a: 1 } };
+    expect(diffSnapshots(before, after)).toEqual({});
+    expect(diffSnapshots({ list: [1, 2] }, { list: [2, 1] })).toHaveProperty("list");
+  });
+
+  it("diffs a bigint into something the audit row can store", () => {
+    const diff = diffSnapshots({ balance: 1n, total: 5n }, { balance: 2n, total: 5n });
+    expect(diff).toEqual({ balance: { before: "1", after: "2" } });
+    expect(snapshot({ balance: 1n })).toEqual({ balance: "1" });
+  });
+
   it("has the expected audit actions", () => {
     expect(AuditAction.CREATE).toBe("create");
   });

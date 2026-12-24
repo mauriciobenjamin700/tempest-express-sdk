@@ -100,6 +100,19 @@ const app = await createApp({
     when another host needs to reach the service (e.g. a frontend in a separate
     container).
 
+!!! tip "A port that is taken"
+    `runServer` rejects when it cannot listen on the address (`EADDRINUSE`, `EACCES`).
+    With `await runServer(...)` at the top level of `main.ts`, the process ends with the
+    error on screen instead of staying up without serving anyone.
+
+!!! info "CORS with `*`"
+    `"*"` works alone or inside the list, so you can pass `settings.CORS_ORIGINS` as it
+    is. The answer carries a literal `*` and never allows credentials: another site can
+    read what is public, not what depends on a cookie.
+
+!!! info "Headers a page of another origin may send"
+    `Content-Type`, `Authorization`, `X-Request-ID` and `Idempotency-Key`.
+
 !!! note "`checks` is a list of `{ name, check }`"
     Each probe is `{ name: string, check: () => Promise<boolean> | boolean }`.
     `/health` runs them all, exposes the result under `checks`

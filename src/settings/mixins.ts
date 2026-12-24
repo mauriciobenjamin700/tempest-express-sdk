@@ -20,8 +20,10 @@
  * fragments stay pure and testable.
  */
 
+import { DEFAULT_PREFETCH } from "@/queue/rabbit";
 import { z } from "@/schemas/base";
-import { looseBoolean } from "@/schemas/fields";
+import { looseBoolean, optionalLooseBoolean } from "@/schemas/fields";
+import { DEFAULT_MAX_MESSAGE_BYTES } from "@/websockets/attach";
 
 /**
  * Parse an environment string into a boolean — the settings-facing name for
@@ -65,7 +67,7 @@ export const redisSettingsShape = {
 /** RabbitMQ connection settings (queue broker). */
 export const rabbitmqSettingsShape = {
   RABBITMQ_URL: z.string().default("amqp://guest:guest@localhost:5672/"),
-  RABBITMQ_PREFETCH_COUNT: z.coerce.number().int().min(1).default(10),
+  RABBITMQ_PREFETCH_COUNT: z.coerce.number().int().min(1).default(DEFAULT_PREFETCH),
 } as const;
 
 /** JWT signing/verification settings. */
@@ -119,16 +121,7 @@ export const minioSettingsShape = {
   MINIO_REGION: z.string().default("us-east-1"),
   MINIO_DEFAULT_BUCKET: z.string().default("uploads"),
   MINIO_PUBLIC_ENDPOINT: z.string().optional(),
-  MINIO_PUBLIC_SECURE: z
-    .union([z.boolean(), z.string()])
-    .optional()
-    .transform((value) =>
-      value === undefined
-        ? undefined
-        : typeof value === "boolean"
-          ? value
-          : ["true", "1", "yes", "on"].includes(value.trim().toLowerCase()),
-    ),
+  MINIO_PUBLIC_SECURE: optionalLooseBoolean(),
 } as const;
 
 /** Web Push (VAPID) settings. */
@@ -154,14 +147,10 @@ export const sessionSettingsShape = {
 
 /** WebSocket hub tuning. */
 export const webSocketSettingsShape = {
-  WS_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).default(30),
+  WS_HEARTBEAT_SECONDS: z.coerce.number().int().min(0).default(30),
   WS_HEARTBEAT_TIMEOUT_SECONDS: z.coerce.number().int().min(1).default(60),
   WS_MAX_CONNECTIONS_PER_USER: z.coerce.number().int().min(1).default(5),
-  WS_MAX_MESSAGE_BYTES: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .default(64 * 1024),
+  WS_MAX_MESSAGE_BYTES: z.coerce.number().int().min(1).default(DEFAULT_MAX_MESSAGE_BYTES),
 } as const;
 
 /**

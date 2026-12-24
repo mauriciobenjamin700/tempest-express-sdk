@@ -9,6 +9,7 @@
  */
 
 import { VERSION } from "@/version";
+import { dependencies, devDependencies, peerDependencies } from "../../package.json";
 
 /**
  * Caret range for the SDK the generated project depends on. Derived from
@@ -19,7 +20,17 @@ import { VERSION } from "@/version";
 const SDK_VERSION = `^${VERSION}`;
 
 /**
+ * Oldest Node with `process.loadEnvFile`, which the generated settings read `.env` with.
+ */
+const NODE_RANGE = ">=20.12";
+
+/**
  * Build the file map for a new service named `name`.
+ *
+ * The dependency ranges come from this package's own `package.json`, never typed here:
+ * a range outside the peers of the SDK makes `npm install` of a new project fail. The
+ * peers with an open range (`>=`) take the one the SDK is tested with, so a new
+ * project does not start on a future version nobody tried.
  *
  * @param name - The project (and package) name.
  * @returns A map of relative file path to file contents.
@@ -32,6 +43,7 @@ export function projectFiles(name: string): Record<string, string> {
         version: "0.1.0",
         private: true,
         type: "module",
+        engines: { node: NODE_RANGE },
         scripts: {
           dev: "tsx watch main.ts",
           start: "tsx main.ts",
@@ -39,16 +51,16 @@ export function projectFiles(name: string): Record<string, string> {
           typecheck: "tsc --noEmit",
         },
         dependencies: {
-          express: "^5.1.0",
-          "tempest-db-js": "^0.8.0",
+          express: dependencies.express,
+          "tempest-db-js": devDependencies["tempest-db-js"],
           "tempest-express-sdk": SDK_VERSION,
-          zod: "^4.0.0",
+          zod: peerDependencies.zod,
         },
         devDependencies: {
-          "@types/express": "^5.0.0",
-          "@types/node": "^22.10.0",
-          tsx: "^4.19.2",
-          typescript: "^5.7.0",
+          "@types/express": devDependencies["@types/express"],
+          "@types/node": devDependencies["@types/node"],
+          tsx: devDependencies.tsx,
+          typescript: devDependencies.typescript,
         },
       },
       null,
@@ -84,7 +96,7 @@ export function projectFiles(name: string): Record<string, string> {
 
     "main.ts": `import { run } from "@/index";
 
-run();
+await run();
 `,
 
     "src/index.ts": `import { run } from "@/server";
@@ -92,7 +104,13 @@ run();
 export { run };
 `,
 
-    "src/core/settings.ts": `import { baseAppSettingsShape, loadSettings, z } from "tempest-express-sdk";
+    "src/core/settings.ts": `import { existsSync } from "node:fs";
+import { baseAppSettingsShape, loadSettings, z } from "tempest-express-sdk";
+
+/** Local variables. The ones already set in the environment win over the file. */
+const ENV_FILE = ".env";
+
+if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 
 /** Application settings — extend the SDK base shape with project fields. */
 export const settingsSchema = z.object({
@@ -288,7 +306,9 @@ npm run dev
 - Swagger UI: http://127.0.0.1:8000/docs
 - Redoc: http://127.0.0.1:8000/redoc
 - Health: http://127.0.0.1:8000/health
-\`\`\`
+
+Settings come from the environment and, for the variables not set there, from \`.env\`.
+Declare new ones in \`src/core/settings.ts\`.
 `,
   };
 }

@@ -61,8 +61,8 @@ Vamos instalar a versão **LTS** do Node.js. "LTS" significa *Long Term Support*
 (Suporte de Longo Prazo): é a versão mais estável e recomendada para a maioria
 das pessoas.
 
-!!! warning "Você precisa do Node **20 ou superior**"
-    Este SDK exige **Node.js versão 20 ou mais nova**. A versão LTS atual já
+!!! warning "Você precisa do Node **20.12 ou superior**"
+    Este SDK exige **Node.js versão 20.12 ou mais nova**. A versão LTS atual já
     atende a esse requisito com folga, então siga os passos abaixo sem
     preocupação. Só fique atento se você já tiver uma versão antiga instalada.
 
@@ -170,8 +170,8 @@ A saída será algo como:
 
 !!! check "Deu certo?"
     Se você viu dois números de versão, **parabéns** — o Node.js e o npm estão
-    instalados! ✅ Só confirme que o número do `node -v` começa com **20 ou
-    mais** (por exemplo `v20.x`, `v22.x`). Se aparecer algo menor, volte ao passo
+    instalados! ✅ Só confirme que o número do `node -v` é **20.12 ou maior**
+    (por exemplo `v22.x`, `v24.x`). Se aparecer algo menor, volte ao passo
     de instalação e use o **nvm** para instalar a versão LTS.
 
 !!! note "Comando não encontrado?"
@@ -205,7 +205,7 @@ Nesta página você:
 - Aprendeu o que é o **terminal** e como abri-lo no seu sistema. ✅
 - Entendeu que o **Node.js** roda JavaScript no seu computador e que o **npm**
   instala pacotes. ✅
-- Instalou a versão **LTS** do Node.js (>= 20). ✅
+- Instalou a versão **LTS** do Node.js (>= 20.12). ✅
 - Confirmou a instalação com `node -v` e `npm -v`. ✅
 - Aprendeu o vocabulário: **pacote**, **`package.json`** e **`node_modules`**. ✅
 

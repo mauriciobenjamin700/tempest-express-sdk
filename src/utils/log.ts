@@ -7,10 +7,16 @@
  * 500s to a dedicated `500.log` — so uncaught-error triage has its own stream.
  */
 
-import { type WriteStream, createWriteStream } from "node:fs";
-import { mkdirSync } from "node:fs";
+import { type WriteStream, createWriteStream, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { HTTP_500_MARKER, type LogLevel, type LogSink, addLogSink } from "@/core";
+import {
+  HTTP_500_MARKER,
+  JSONLogger,
+  type LogLevel,
+  type LogSink,
+  addLogSink,
+  serializeLogRecord,
+} from "@/core";
 
 /** Per-level log file names. */
 export const LEVEL_LOG_FILES: Record<LogLevel, string> = {
@@ -22,6 +28,8 @@ export const LEVEL_LOG_FILES: Record<LogLevel, string> = {
 
 /** The dedicated file for captured HTTP 500 records. */
 export const HTTP_500_LOG_FILE = "500.log";
+
+const logger = new JSONLogger("tempest_express_sdk.utils.log");
 
 /** A handle to detach file logging and close the open streams. */
 export interface FileLoggingHandle {
@@ -38,8 +46,14 @@ export interface FileLoggingOptions {
 /**
  * Route every emitted log record into per-level files + `500.log`.
  *
+ * A file that cannot be opened or written (no permission, full disk, a directory with
+ * its name) is reported once, as a warning, and skipped until this is called again: a
+ * problem with a log file must not take the service down. The records still go to
+ * stdout and stderr.
+ *
  * @param options - The log directory.
  * @returns A handle whose `close()` detaches the sink and closes the streams.
+ * @throws {Error} When the directory cannot be created.
  *
  * @example
  * ```ts
@@ -53,19 +67,30 @@ export function configureFileLogging(options: FileLoggingOptions): FileLoggingHa
   mkdirSync(dir, { recursive: true });
 
   const streams = new Map<string, WriteStream>();
-  const streamFor = (filename: string): WriteStream => {
+  const unwritable = new Set<string>();
+  const append = (filename: string, line: string): void => {
+    if (unwritable.has(filename)) return;
     let stream = streams.get(filename);
     if (!stream) {
-      stream = createWriteStream(join(dir, filename), { flags: "a" });
+      const path = join(dir, filename);
+      stream = createWriteStream(path, { flags: "a" });
+      stream.on("error", (error) => {
+        if (unwritable.has(filename)) return;
+        unwritable.add(filename);
+        logger.warning("Log file is not writable; its records are no longer saved", {
+          path,
+          error,
+        });
+      });
       streams.set(filename, stream);
     }
-    return stream;
+    stream.write(line);
   };
 
   const sink: LogSink = (level, record) => {
-    const line = `${JSON.stringify(record)}\n`;
-    streamFor(LEVEL_LOG_FILES[level]).write(line);
-    if (record[HTTP_500_MARKER]) streamFor(HTTP_500_LOG_FILE).write(line);
+    const line = `${serializeLogRecord(record)}\n`;
+    append(LEVEL_LOG_FILES[level], line);
+    if (record[HTTP_500_MARKER]) append(HTTP_500_LOG_FILE, line);
   };
 
   const detach = addLogSink(sink);

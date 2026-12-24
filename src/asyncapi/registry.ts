@@ -121,6 +121,20 @@ export interface GenerateAsyncApiOptions {
 }
 
 /**
+ * Build a `$ref` inside the document.
+ *
+ * A `/` in a name would otherwise read as one more level, so `chat/room` would point at
+ * something that does not exist.
+ *
+ * @param path - The keys from the root of the document to the target.
+ * @returns The JSON Pointer, escaped.
+ */
+function reference(...path: string[]): { $ref: string } {
+  const escaped = path.map((key) => key.replaceAll("~", "~0").replaceAll("/", "~1"));
+  return { $ref: `#/${escaped.join("/")}` };
+}
+
+/**
  * Translate a client-relative direction into AsyncAPI's author-relative one.
  *
  * @param direction - The direction as the caller stated it.
@@ -298,7 +312,7 @@ export class AsyncApiRegistry {
         ...(message.description !== undefined
           ? { description: message.description }
           : {}),
-        payload: { $ref: `#/components/schemas/${name}` },
+        payload: reference("components", "schemas", name),
       };
     }
     return rendered;
@@ -326,7 +340,7 @@ export class AsyncApiRegistry {
   private renderChannels(schemas: Record<string, unknown>): Record<string, unknown> {
     const everyMessage: Record<string, unknown> = {};
     for (const name of this.messages.keys()) {
-      everyMessage[name] = { $ref: `#/components/messages/${name}` };
+      everyMessage[name] = reference("components", "messages", name);
     }
 
     const rendered: Record<string, unknown> = {};
@@ -364,14 +378,14 @@ export class AsyncApiRegistry {
     for (const operation of this.operations) {
       rendered[operation.name] = {
         action: actionFor(operation.direction),
-        channel: { $ref: `#/channels/${operation.channel}` },
+        channel: reference("channels", operation.channel),
         ...(operation.summary !== undefined ? { summary: operation.summary } : {}),
         ...(operation.description !== undefined
           ? { description: operation.description }
           : {}),
-        messages: operation.messages.map((message) => ({
-          $ref: `#/channels/${operation.channel}/messages/${message}`,
-        })),
+        messages: operation.messages.map((message) =>
+          reference("channels", operation.channel, "messages", message),
+        ),
       };
     }
     return rendered;

@@ -4,6 +4,5 @@ export {
   type BrokerManager,
   MemoryBroker,
   type MessageHandler,
-  RabbitBroker,
-  type RabbitBrokerOptions,
 } from "@/queue/broker";
+export { RabbitBroker, type RabbitBrokerOptions } from "@/queue/rabbit";
