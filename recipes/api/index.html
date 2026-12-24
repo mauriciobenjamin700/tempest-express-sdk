@@ -1,0 +1,2606 @@
+
+<!doctype html>
+<html lang="pt" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Blocos compartilhados Express + Zod + tempest-db-js — porte Node.js do tempest-fastapi-sdk.">
+      
+      
+      
+        <link rel="canonical" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/api/">
+      
+      
+        <link rel="prev" href="../schemas/">
+      
+      
+        <link rel="next" href="../asyncapi/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="pt">
+        
+          <link rel="alternate" href="../../en/recipes/api/" hreflang="en">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+    
+    
+      
+        <title>API: app, OpenAPI e docs - tempest-express-sdk</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#api-createapp-openapi-swagger-e-redoc" class="md-skip">
+          Ir para o conteúdo
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Cabeçalho">
+    <a href="../.." title="tempest-express-sdk" class="md-header__button md-logo" aria-label="tempest-express-sdk" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            tempest-express-sdk
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              API: app, OpenAPI e docs
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Alternar para o modo claro"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Alternar para o modo claro" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Alternar para o modo escuro"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Alternar para o modo escuro" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Alternar para o modo automático"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Alternar para o modo automático" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Selecione o idioma">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="pt" class="md-select__link">
+              Português (BR)
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../en/recipes/api/" hreflang="en" class="md-select__link">
+              English (US)
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Buscar" placeholder="Buscar" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Pesquisar">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Limpar" aria-label="Limpar" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Inicializando a pesquisa
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mauriciobenjamin700/tempest-express-sdk" title="Ir ao repositório" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mauriciobenjamin700/tempest-express-sdk
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navegação" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="tempest-express-sdk" class="md-nav__button md-logo" aria-label="tempest-express-sdk" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    tempest-express-sdk
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mauriciobenjamin700/tempest-express-sdk" title="Ir ao repositório" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mauriciobenjamin700/tempest-express-sdk
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Início
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Começando do zero
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Começando do zero
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/node/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instalando o Node.js
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Essenciais de JavaScript e TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-app/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seu primeiro app
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossário
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instalação
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/zod-4/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração para zod 4
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorial
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projeto guiado
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Projeto guiado
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lista de Tarefas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/01-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1. Setup e o primeiro modelo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/02-crud/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2. CRUD completo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/03-polish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    3. Polimento: erros e filtros
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Receitas
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Receitas
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuração (settings tipados)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schemas (base, resposta e paginação)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API: app, OpenAPI e docs
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API: app, OpenAPI e docs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Índice">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Índice
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-o-minimo-que-sobe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. O mínimo que sobe
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-registrando-seus-routers-o-hook-configure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Registrando seus routers: o hook configure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-opcoes-do-createapp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Opções do createApp
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-o-corpo-do-erro" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. O corpo do erro
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. O corpo do erro">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#outro-formato-rendererror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outro formato: renderError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#outra-resposta-para-validacao-mapvalidationerror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outra resposta para validação: mapValidationError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#outro-logger-logger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outro logger: logger
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-documentacao-automatica-openapi-swagger-redoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Documentação automática (OpenAPI → Swagger + Redoc)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Documentação automática (OpenAPI → Swagger + Redoc)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#passo-1-crie-um-registry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Passo 1 — crie um registry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#passo-2-nomeie-os-schemas-com-meta-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Passo 2 — nomeie os schemas com .meta({ id })
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#registryregisternome-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        registry.register(nome, schema)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#passo-3-passe-o-registry-para-o-createapp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Passo 3 — passe o registry para o createApp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#favicon-as-duas-paginas-ja-trazem-um" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Favicon: as duas páginas já trazem um
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configurando-o-swagger-ui-a-opcao-ui" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configurando o Swagger UI: a opção ui
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configurando o Swagger UI: a opção ui">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#desligue-o-try-it-out-quando-o-efeito-e-irreversivel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Desligue o "Try it out" quando o efeito é irreversível
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#redoc-offline-instale-o-redoc-ao-lado-do-servico" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redoc offline: instale o redoc ao lado do serviço
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-montando-a-doc-manualmente-avancado" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Montando a doc manualmente (avançado)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#recapitulando" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recapitulando
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../asyncapi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AsyncAPI: documentando o WebSocket
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banco de dados (models + repositories)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../database-advanced/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banco de dados avançado
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Autenticação (JWT)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../br-utils/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utilidades BR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../realtime/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tempo real (WebSocket + SSE)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jobs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cache, fila e tarefas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../flags-storage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Feature flags e storage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Campos validados e paginação
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../server-utils/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MFA, HTTP client, Web Push e mais
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hardening/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Endurecimento HTTP (middlewares)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../oauth-webhooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OAuth, webhooks e meta endpoints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../downloads-logs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Downloads e logs em arquivo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testes (banco em memória)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../whatsapp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrações: WhatsApp (zap-api)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sms-telegram/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrações: SMS e Telegram
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Painel admin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin-json/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Admin headless (API JSON)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Índice">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Índice
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-o-minimo-que-sobe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. O mínimo que sobe
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-registrando-seus-routers-o-hook-configure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Registrando seus routers: o hook configure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-opcoes-do-createapp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Opções do createApp
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-o-corpo-do-erro" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. O corpo do erro
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. O corpo do erro">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#outro-formato-rendererror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outro formato: renderError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#outra-resposta-para-validacao-mapvalidationerror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outra resposta para validação: mapValidationError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#outro-logger-logger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outro logger: logger
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-documentacao-automatica-openapi-swagger-redoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Documentação automática (OpenAPI → Swagger + Redoc)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Documentação automática (OpenAPI → Swagger + Redoc)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#passo-1-crie-um-registry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Passo 1 — crie um registry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#passo-2-nomeie-os-schemas-com-meta-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Passo 2 — nomeie os schemas com .meta({ id })
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#registryregisternome-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        registry.register(nome, schema)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#passo-3-passe-o-registry-para-o-createapp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Passo 3 — passe o registry para o createApp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#favicon-as-duas-paginas-ja-trazem-um" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Favicon: as duas páginas já trazem um
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configurando-o-swagger-ui-a-opcao-ui" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configurando o Swagger UI: a opção ui
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configurando o Swagger UI: a opção ui">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#desligue-o-try-it-out-quando-o-efeito-e-irreversivel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Desligue o "Try it out" quando o efeito é irreversível
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#redoc-offline-instale-o-redoc-ao-lado-do-servico" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redoc offline: instale o redoc ao lado do serviço
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-montando-a-doc-manualmente-avancado" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Montando a doc manualmente (avançado)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#recapitulando" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recapitulando
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="api-createapp-openapi-swagger-e-redoc">API: <code>createApp</code>, OpenAPI, Swagger e Redoc<a class="headerlink" href="#api-createapp-openapi-swagger-e-redoc" title="Permanent link">&para;</a></h1>
+<p><code>createApp</code> é a fábrica que monta uma aplicação Express <strong>já cabeada</strong>: parse de
+JSON, request-id, CORS opcional, <code>/health</code>, seus routers, a documentação
+(Swagger + Redoc a partir de schemas Zod) e, por último, o stack de tratamento
+de erros. É o porte de <code>api.app</code> + <code>api.server</code> do <code>tempest-fastapi-sdk</code>.</p>
+<p>Você quase nunca configura essas peças na mão — passa opções para <code>createApp</code> e
+sobe com <code>runServer</code>.</p>
+<hr />
+<h2 id="1-o-minimo-que-sobe">1. O mínimo que sobe<a class="headerlink" href="#1-o-minimo-que-sobe" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">createApp</span><span class="p">,</span><span class="w"> </span><span class="nx">runServer</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">();</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="k">await</span><span class="w"> </span><span class="nx">runServer</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">host</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;127.0.0.1&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">port</span><span class="o">:</span><span class="w"> </span><span class="kt">8000</span><span class="w"> </span><span class="p">});</span>
+</code></pre></div>
+<p>Isso já te dá:</p>
+<ul>
+<li>Body JSON parseado (limite <code>100kb</code>) + <code>urlencoded</code>.</li>
+<li><code>X-Request-ID</code> em toda resposta (gerado se o cliente não mandar).</li>
+<li><code>GET /health</code> respondendo <code>{ "status": "ok", "checks": {} }</code>.</li>
+<li>O envelope canônico de erro para qualquer <code>AppException</code> ou rota não-casada.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title"><code>createApp</code> é assíncrono</p>
+<p>Ele é <code>async</code> porque o hook <code>configure</code> pode ser assíncrono (abrir conexão,
+carregar chaves…). Sempre use <code>await</code>.</p>
+</div>
+<hr />
+<h2 id="2-registrando-seus-routers-o-hook-configure">2. Registrando seus routers: o hook <code>configure</code><a class="headerlink" href="#2-registrando-seus-routers-o-hook-configure" title="Permanent link">&para;</a></h2>
+<p>Routers e paths de OpenAPI entram pelo hook <code>configure</code>, que roda <strong>depois</strong> dos
+middlewares e <strong>antes</strong> do stack de erro — a ordem certa para o Express.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">createApp</span><span class="p">,</span><span class="w"> </span><span class="nx">runServer</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">usersRouter</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;@/api/routers/users&quot;</span><span class="p">;</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">({</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="hll"><span class="w">  </span><span class="nx">configure</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">app</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+</span><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="hll"><span class="w">    </span><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">usersRouter</span><span class="p">);</span>
+</span><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="hll"><span class="w">    </span><span class="c1">// qualquer app.use / app.get vai aqui</span>
+</span><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="hll"><span class="w">  </span><span class="p">},</span>
+</span><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">});</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="k">await</span><span class="w"> </span><span class="nx">runServer</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">port</span><span class="o">:</span><span class="w"> </span><span class="kt">8000</span><span class="w"> </span><span class="p">});</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Não registre erro handler na mão</p>
+<p>Não chame <code>registerExceptionHandlers</code> dentro do <code>configure</code> — o <code>createApp</code>
+já o registra <strong>por último</strong>, que é onde o Express exige que fique. Adicionar
+antes faz o handler não capturar as rotas registradas depois.</p>
+</div>
+<hr />
+<h2 id="3-opcoes-do-createapp">3. Opções do <code>createApp</code><a class="headerlink" href="#3-opcoes-do-createapp" title="Permanent link">&para;</a></h2>
+<p>Todas opcionais. As mais usadas:</p>
+<table>
+<thead>
+<tr>
+<th>Opção</th>
+<th>Tipo</th>
+<th>Default</th>
+<th>Para</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>corsOrigins</code></td>
+<td><code>string \| string[] \| false</code></td>
+<td><code>false</code> (sem CORS)</td>
+<td>Libera origens. <code>"*"</code> ou lista.</td>
+</tr>
+<tr>
+<td><code>health</code></td>
+<td><code>HealthRouterOptions \| false</code></td>
+<td>monta <code>/health</code></td>
+<td>Health check; <code>false</code> remove.</td>
+</tr>
+<tr>
+<td><code>configure</code></td>
+<td><code>(app) =&gt; void \| Promise</code></td>
+<td>—</td>
+<td>Monta routers e paths OpenAPI.</td>
+</tr>
+<tr>
+<td><code>openapi</code></td>
+<td><code>CreateAppOpenApi</code></td>
+<td>—</td>
+<td>Liga Swagger/Redoc (seção 5).</td>
+</tr>
+<tr>
+<td><code>catalog</code></td>
+<td><code>MessageCatalog</code></td>
+<td>—</td>
+<td>Mensagens de erro localizadas.</td>
+</tr>
+<tr>
+<td><code>errorHandling</code></td>
+<td>opções</td>
+<td>—</td>
+<td>Formato, validação e log dos erros (seção 4).</td>
+</tr>
+<tr>
+<td><code>jsonLimit</code></td>
+<td><code>string</code></td>
+<td><code>"100kb"</code></td>
+<td>Tamanho máximo do body JSON.</td>
+</tr>
+</tbody>
+</table>
+<p>Exemplo cabeado:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">({</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nx">corsOrigins</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;https://app.exemplo.com&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;http://localhost:5173&quot;</span><span class="p">],</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nx">jsonLimit</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;1mb&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="nx">health</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nx">checks</span><span class="o">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">      </span><span class="p">{</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="nx">name</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;db&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">        </span><span class="nx">check</span><span class="o">:</span><span class="w"> </span><span class="kt">async</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">          </span><span class="k">await</span><span class="w"> </span><span class="nx">db</span><span class="p">.</span><span class="nx">raw</span><span class="p">(</span><span class="s2">&quot;SELECT 1&quot;</span><span class="p">);</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">          </span><span class="k">return</span><span class="w"> </span><span class="kc">true</span><span class="p">;</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">        </span><span class="p">},</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">      </span><span class="p">},</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">    </span><span class="p">],</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">  </span><span class="nx">configure</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">app</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">usersRouter</span><span class="p">);</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="p">});</span>
+</code></pre></div>
+<div class="admonition tip">
+<p class="admonition-title">Bind: <code>127.0.0.1</code> vs <code>0.0.0.0</code></p>
+<p>O default de <code>runServer</code> é <code>127.0.0.1</code> (só local). Use <code>host: "0.0.0.0"</code>
+apenas quando outro host precisa alcançar o serviço (ex.: um front num
+container separado).</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title"><code>checks</code> é uma lista de <code>{ name, check }</code></p>
+<p>Cada probe é <code>{ name: string, check: () =&gt; Promise&lt;boolean&gt; | boolean }</code>. O
+<code>/health</code> roda todas, expõe o resultado em <code>checks</code> (<code>{ [name]: boolean }</code>) e
+<strong>degrada para 503</strong> com <code>status: "degraded"</code> se qualquer uma falhar (ou
+lançar). Sem checks, responde <code>200</code> com <code>{ status: "ok", checks: {} }</code>.</p>
+</div>
+<hr />
+<h2 id="4-o-corpo-do-erro">4. O corpo do erro<a class="headerlink" href="#4-o-corpo-do-erro" title="Permanent link">&para;</a></h2>
+<p>Todo erro sai no envelope <code>{ detail, code, details }</code>. Três opções de <code>errorHandling</code>
+mudam o que ele diz e onde é registrado.</p>
+<h3 id="outro-formato-rendererror">Outro formato: <code>renderError</code><a class="headerlink" href="#outro-formato-rendererror" title="Permanent link">&para;</a></h3>
+<p>Para adotar o SDK num serviço cujos clientes já leem outro campo:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">({</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nx">errorHandling</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nx">renderError</span><span class="o">:</span><span class="w"> </span><span class="p">({</span><span class="w"> </span><span class="nx">detail</span><span class="p">,</span><span class="w"> </span><span class="nx">code</span><span class="p">,</span><span class="w"> </span><span class="nx">details</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">({</span><span class="w"> </span><span class="nx">error</span><span class="o">:</span><span class="w"> </span><span class="kt">detail</span><span class="p">,</span><span class="w"> </span><span class="nx">code</span><span class="p">,</span><span class="w"> </span><span class="nx">details</span><span class="w"> </span><span class="p">}),</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="p">});</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1">// 404 → { &quot;error&quot;: &quot;Resource not found&quot;, &quot;code&quot;: &quot;NOT_FOUND&quot;, &quot;details&quot;: {} }</span>
+</code></pre></div>
+<p>Vale para o app inteiro: exceção, rota inexistente, validação, 500 <strong>e</strong> os middlewares que
+respondem sozinhos (rate limit, CSRF, tamanho do corpo, desligamento, assinatura de
+webhook). O <code>detail</code> já chega traduzido quando há <code>catalog</code>.</p>
+<div class="admonition tip">
+<p class="admonition-title">Num app que o <code>createApp</code> não montou</p>
+<p><code>registerExceptionHandlers(app, { renderError })</code> faz o mesmo. Se você usa só os
+middlewares, chame <code>setErrorRenderer(app, renderError)</code>. Para responder um erro seu no
+mesmo formato, use <code>sendError(req, res, status, envelope)</code>.</p>
+</div>
+<h3 id="outra-resposta-para-validacao-mapvalidationerror">Outra resposta para validação: <code>mapValidationError</code><a class="headerlink" href="#outra-resposta-para-validacao-mapvalidationerror" title="Permanent link">&para;</a></h3>
+<p>Um <code>ZodError</code> vira 422 <code>VALIDATION_ERROR</code> com as issues do zod. Se o contrato da sua API é
+outro, devolva a exceção que ele deve virar:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nx">errorHandling</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nx">mapValidationError</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">error</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="ow">new</span><span class="w"> </span><span class="nx">AppException</span><span class="p">({</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nx">message</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Invalid request&quot;</span><span class="p">,</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">      </span><span class="nx">code</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;INVALID_REQUEST&quot;</span><span class="p">,</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">      </span><span class="nx">statusCode</span><span class="o">:</span><span class="w"> </span><span class="kt">400</span><span class="p">,</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="nx">details</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">        </span><span class="nx">issues</span><span class="o">:</span><span class="w"> </span><span class="kt">error.issues.map</span><span class="p">(({</span><span class="w"> </span><span class="nx">path</span><span class="p">,</span><span class="w"> </span><span class="nx">message</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">({</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">          </span><span class="nx">field</span><span class="o">:</span><span class="w"> </span><span class="kt">path.join</span><span class="p">(</span><span class="s2">&quot;.&quot;</span><span class="p">),</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">          </span><span class="nx">message</span><span class="p">,</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">        </span><span class="p">})),</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">      </span><span class="p">},</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">    </span><span class="p">}),</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="p">},</span>
+</code></pre></div>
+<p>O handler fica só com <code>schema.parse(req.query)</code>: o Express 5 encaminha o erro.</p>
+<h3 id="outro-logger-logger">Outro logger: <code>logger</code><a class="headerlink" href="#outro-logger-logger" title="Permanent link">&para;</a></h3>
+<p>Qualquer objeto com <code>log(level, message, extra)</code>. Com o pino:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">levels</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">debug</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;debug&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">info</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;info&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">warning</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;warn&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">error</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;error&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">as</span><span class="w"> </span><span class="kd">const</span><span class="p">;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nx">errorHandling</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span><span class="nx">logger</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">log</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">level</span><span class="p">,</span><span class="w"> </span><span class="nx">message</span><span class="p">,</span><span class="w"> </span><span class="nx">extra</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">pinoLogger</span><span class="p">[</span><span class="nx">levels</span><span class="p">[</span><span class="nx">level</span><span class="p">]](</span><span class="nx">extra</span><span class="p">,</span><span class="w"> </span><span class="nx">message</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="p">},</span>
+</code></pre></div>
+<div class="admonition info">
+<p class="admonition-title">Corpo que o Express recusa é erro do cliente</p>
+<p>JSON malformado responde <strong>400</strong> <code>INVALID_REQUEST_BODY</code>; corpo acima do <code>jsonLimit</code>,
+<strong>413</strong> <code>REQUEST_BODY_TOO_LARGE</code>; codificação desconhecida, <strong>415</strong>
+<code>UNSUPPORTED_MEDIA_TYPE</code>. O corpo recebido nunca volta na resposta.</p>
+</div>
+<hr />
+<h2 id="5-documentacao-automatica-openapi-swagger-redoc">5. Documentação automática (OpenAPI → Swagger + Redoc)<a class="headerlink" href="#5-documentacao-automatica-openapi-swagger-redoc" title="Permanent link">&para;</a></h2>
+<p>Aqui está o pulo do gato: como cada schema Zod do SDK carrega <code>.openapi()</code>,
+descrições e exemplos fluem direto para a documentação. O fluxo tem 3 passos.</p>
+<h3 id="passo-1-crie-um-registry">Passo 1 — crie um registry<a class="headerlink" href="#passo-1-crie-um-registry" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">createOpenApiRegistry</span><span class="p">,</span><span class="w"> </span><span class="nx">z</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">registry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">createOpenApiRegistry</span><span class="p">();</span>
+</code></pre></div>
+<h3 id="passo-2-nomeie-os-schemas-com-meta-id">Passo 2 — nomeie os schemas com <code>.meta({ id })</code><a class="headerlink" href="#passo-2-nomeie-os-schemas-com-meta-id" title="Permanent link">&para;</a></h3>
+<p>Um schema com <code>id</code> vira <strong>componente</strong> (<code>components.schemas</code>), e toda rota que
+o usa emite <code>$ref</code> em vez de repetir a estrutura inline:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">z</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="k">export</span><span class="w"> </span><span class="kd">const</span><span class="w"> </span><span class="nx">Item</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">z</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="p">.</span><span class="nx">object</span><span class="p">({</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="nx">id</span><span class="o">:</span><span class="w"> </span><span class="kt">z.uuid</span><span class="p">().</span><span class="nx">openapi</span><span class="p">({</span><span class="w"> </span><span class="nx">description</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;ID do item.&quot;</span><span class="w"> </span><span class="p">}),</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">    </span><span class="nx">name</span><span class="o">:</span><span class="w"> </span><span class="kt">z.string</span><span class="p">().</span><span class="nx">openapi</span><span class="p">({</span><span class="w"> </span><span class="nx">description</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Nome do item.&quot;</span><span class="w"> </span><span class="p">}),</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="p">})</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">  </span><span class="p">.</span><span class="nx">meta</span><span class="p">({</span><span class="w"> </span><span class="nx">id</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Item&quot;</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="nx">registry</span><span class="p">.</span><span class="nx">registerPath</span><span class="p">({</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">  </span><span class="nx">method</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;get&quot;</span><span class="p">,</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="w">  </span><span class="nx">path</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;/api/items/{id}&quot;</span><span class="p">,</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="w">  </span><span class="nx">summary</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Busca um item&quot;</span><span class="p">,</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="w">  </span><span class="nx">request</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">params</span><span class="o">:</span><span class="w"> </span><span class="kt">z.object</span><span class="p">({</span><span class="w"> </span><span class="nx">id</span><span class="o">:</span><span class="w"> </span><span class="kt">z.uuid</span><span class="p">()</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="w">  </span><span class="nx">responses</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="w">    </span><span class="mf">200</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">description</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;ok&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">content</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s2">&quot;application/json&quot;</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">schema</span><span class="o">:</span><span class="w"> </span><span class="kt">Item</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a><span class="p">});</span>
+</code></pre></div>
+<p>Resultado: <code>components.schemas.Item</code> preenchido e o corpo da resposta como
+<code>{"$ref": "#/components/schemas/Item"}</code>.</p>
+<div class="admonition tip">
+<p class="admonition-title"><code>.meta({ id })</code> é o caminho padrão por dois motivos</p>
+<p><strong>É imune à ordem de import</strong> (veja o aviso abaixo) e <strong>marca o próprio
+schema</strong> — qualquer rota que o importe emite <code>$ref</code> sem precisar receber
+nenhum valor de volta. <code>.meta</code> é nativo do zod v4, não uma extensão.</p>
+</div>
+<h3 id="registryregisternome-schema"><code>registry.register(nome, schema)</code><a class="headerlink" href="#registryregisternome-schema" title="Permanent link">&para;</a></h3>
+<p>Continua funcionando e é o caminho quando o schema precisa ser publicado como
+componente <strong>sem</strong> aparecer em nenhuma rota:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">Item</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">registry</span><span class="p">.</span><span class="nx">register</span><span class="p">(</span><span class="s2">&quot;Item&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">z</span><span class="p">.</span><span class="nx">object</span><span class="p">({</span><span class="w"> </span><span class="nx">id</span><span class="o">:</span><span class="w"> </span><span class="kt">z.uuid</span><span class="p">()</span><span class="w"> </span><span class="p">}));</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Use o valor que <code>register</code> devolve</p>
+<p><code>register</code> não altera o schema que você passou — ele <strong>devolve</strong> uma cópia
+marcada. Uma rota que referencia a variável original sai com o corpo
+<strong>inline</strong>, não com <code>$ref</code>. Foi assim que 18 rotas de um gateway saíram sem
+componente, fazendo o gerador de client emitir tipo anônimo do outro lado.</p>
+</div>
+<div class="admonition danger">
+<p class="admonition-title">Ordem de avaliação de módulo, e por que ela não te quebra mais</p>
+<p><code>.openapi()</code> é adicionado por <strong>patch de protótipo</strong>, e o zod v4 copia os
+membros do protótipo para dentro da instância na construção. Um schema
+construído <strong>antes</strong> do módulo do SDK ser avaliado — a ordem natural, com
+schemas em <code>schemas/*.ts</code> e o SDK importado só na camada de docs — não
+recebe o patch, e o <code>register</code> da biblioteca estourava com
+<code>TypeError: zodSchema.openapi is not a function</code> vindo de dentro de
+<code>node_modules</code>, <strong>no boot</strong>.</p>
+<p>Desde a 0.31.0 o registry do SDK normaliza o schema antes de repassar, então
+o mesmo call site funciona nas duas ordens. Três coisas continuam valendo:</p>
+<ul>
+<li><code>import { z } from "tempest-express-sdk"</code> nos módulos de schema garante a
+  instância já estendida — é a saída mais barata, e por isso a receita usa
+  esse import;</li>
+<li>quem precisa de <code>.openapi()</code> <strong>no próprio schema</strong> (parâmetro com <code>param</code>,
+  <code>extend</code> com <code>anyOf</code>) precisa da instância estendida, então importe o <code>z</code>
+  do SDK ou chame <code>extendZodWithOpenApi(z)</code> — agora reexportado — no
+  entrypoint da aplicação;</li>
+<li><code>.meta({ id })</code> não depende de nada disso.</li>
+</ul>
+</div>
+<h3 id="passo-3-passe-o-registry-para-o-createapp">Passo 3 — passe o registry para o <code>createApp</code><a class="headerlink" href="#passo-3-passe-o-registry-para-o-createapp" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">({</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nx">configure</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">app</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">itemsRouter</span><span class="p">);</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="hll"><span class="w">  </span><span class="p">},</span>
+</span><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="hll"><span class="w">  </span><span class="nx">openapi</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+</span><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="hll"><span class="w">    </span><span class="nx">registry</span><span class="p">,</span>
+</span><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="hll"><span class="w">    </span><span class="nx">info</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">title</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Minha API&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">version</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;1.0.0&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">description</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Demo.&quot;</span><span class="w"> </span><span class="p">},</span>
+</span><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="hll"><span class="w">    </span><span class="nx">servers</span><span class="o">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nx">url</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;http://127.0.0.1:8000&quot;</span><span class="w"> </span><span class="p">}],</span>
+</span><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="p">});</span>
+</code></pre></div>
+<p>Com isso o app passa a servir:</p>
+<table>
+<thead>
+<tr>
+<th>Rota</th>
+<th>O quê</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /openapi.json</code></td>
+<td>O documento OpenAPI 3.0 gerado.</td>
+</tr>
+<tr>
+<td><code>GET /docs</code></td>
+<td>Swagger UI (interativo, servido <strong>offline</strong>).</td>
+</tr>
+<tr>
+<td><code>GET /redoc</code></td>
+<td>Redoc (referência de leitura).</td>
+</tr>
+</tbody>
+</table>
+<p>Opções do bloco <code>openapi</code> (<code>CreateAppOpenApi</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Default</th>
+<th>Para</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>registry</code></td>
+<td>— (obrigatório)</td>
+<td>O registry populado.</td>
+</tr>
+<tr>
+<td><code>info</code></td>
+<td>— (obrigatório)</td>
+<td><code>{ title, version, description? }</code>.</td>
+</tr>
+<tr>
+<td><code>servers</code></td>
+<td>—</td>
+<td>Lista <code>{ url, description? }</code>.</td>
+</tr>
+<tr>
+<td><code>tags</code></td>
+<td>—</td>
+<td>Grupos <code>{ name, description? }</code>, na ordem em que a doc os mostra.</td>
+</tr>
+<tr>
+<td><code>nullInNullableEnums</code></td>
+<td><code>true</code></td>
+<td><code>false</code> tira o <code>null</code> da lista de um enum <code>nullable</code>.</td>
+</tr>
+<tr>
+<td><code>v31</code></td>
+<td><code>false</code></td>
+<td>Emite OpenAPI 3.1 no lugar de 3.0.</td>
+</tr>
+<tr>
+<td><code>jsonPath</code></td>
+<td><code>/openapi.json</code></td>
+<td>Rota do JSON.</td>
+</tr>
+<tr>
+<td><code>swaggerPath</code></td>
+<td><code>/docs</code></td>
+<td>Mount do Swagger; <code>false</code> desliga.</td>
+</tr>
+<tr>
+<td><code>redocPath</code></td>
+<td><code>/redoc</code></td>
+<td>Mount do Redoc; <code>false</code> desliga.</td>
+</tr>
+<tr>
+<td><code>swagger</code></td>
+<td>—</td>
+<td><code>{ title?, favicon?, ui? }</code> da página do Swagger.</td>
+</tr>
+<tr>
+<td><code>redoc</code></td>
+<td>—</td>
+<td><code>{ title?, favicon?, bundle?, bundlePath?, scriptUrl? }</code> da página do Redoc.</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">Quando usar <code>nullInNullableEnums: false</code></p>
+<p>O OpenAPI 3.0.3 pede o <code>null</code> dentro do <code>enum</code>, além do <code>nullable: true</code>. Alguns
+geradores de cliente leem a lista ao pé da letra e criam um membro <code>NONE = "None"</code>, um
+texto que a API nunca envia. Se o seu cliente gerado tem esse membro, desligue.</p>
+</div>
+<h3 id="favicon-as-duas-paginas-ja-trazem-um">Favicon: as duas páginas já trazem um<a class="headerlink" href="#favicon-as-duas-paginas-ja-trazem-um" title="Permanent link">&para;</a></h3>
+<p>Sem <code>&lt;link rel="icon"&gt;</code>, o browser pede <code>/favicon.ico</code> <strong>na raiz da origem</strong>. Num
+serviço que só serve API, essa raiz não tem favicon: o pedido dá 404, ou 401 se
+estiver atrás do middleware de auth, ou cai numa rota SPA. Resultado — um erro
+vermelho no console em toda visita a <code>/docs</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>[ERROR] Failed to load resource: the server responded with a status of 401
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>        (Unauthorized) @ http://127.0.0.1:3111/favicon.ico
+</code></pre></div>
+<p>As duas páginas declaram um ícone SVG inline (<code>data:</code> URI), então o pedido nunca
+sai. Para trocar pelo seu:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">({</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nx">openapi</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nx">registry</span><span class="p">,</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">    </span><span class="nx">info</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">title</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Minha API&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">version</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;1.0.0&quot;</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">    </span><span class="nx">swagger</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">favicon</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;/static/icon.svg&quot;</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">    </span><span class="nx">redoc</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">favicon</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;/static/icon.svg&quot;</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="p">});</span>
+</code></pre></div>
+<p><code>favicon: false</code> omite a tag — aí o browser volta a pedir <code>/favicon.ico</code>, que é o
+que você quer se a raiz <strong>tem</strong> um favicon de verdade para servir.</p>
+<h3 id="configurando-o-swagger-ui-a-opcao-ui">Configurando o Swagger UI: a opção <code>ui</code><a class="headerlink" href="#configurando-o-swagger-ui-a-opcao-ui" title="Permanent link">&para;</a></h3>
+<p>O <code>SwaggerOptions.ui</code> é repassado direto para o construtor do <code>SwaggerUIBundle</code>,
+depois dos defaults do SDK e antes dos <code>presets</code>. Qualquer opção que o Swagger UI
+aceite e que o JSON consiga carregar passa por aí.</p>
+<p>Três defaults que o SDK escolhe, diferentes do que o Swagger UI faz sozinho:</p>
+<table>
+<thead>
+<tr>
+<th>Opção</th>
+<th>Swagger UI</th>
+<th>Aqui</th>
+<th>Por quê</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>layout</code></td>
+<td><code>StandaloneLayout</code></td>
+<td><code>BaseLayout</code></td>
+<td>Sem a topbar <strong>Explore</strong></td>
+</tr>
+<tr>
+<td><code>deepLinking</code></td>
+<td><code>false</code></td>
+<td><code>true</code></td>
+<td>Operação vira link compartilhável</td>
+</tr>
+<tr>
+<td><code>persistAuthorization</code></td>
+<td><code>false</code></td>
+<td><code>true</code></td>
+<td>Credencial sobrevive ao reload</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Por que sair do <code>StandaloneLayout</code></p>
+<p>O standalone renderiza a topbar <strong>Explore</strong>: um campo de URL editável que
+carrega <strong>qualquer spec de qualquer origem</strong>. Ele existe para o editor/demo
+do Swagger, onde escolher a spec é o ponto. Numa página que documenta <em>um</em>
+serviço, é superfície que ninguém pediu — o leitor troca a sua spec por
+outra e a sua URL passa a documentar outra API. Nada do servidor vaza, mas
+também não há motivo para oferecer isso.</p>
+<p>Quer de volta? <code>ui: { layout: "StandaloneLayout" }</code> — o SDK reinclui o
+script do standalone preset junto.</p>
+</div>
+<h4 id="desligue-o-try-it-out-quando-o-efeito-e-irreversivel">Desligue o "Try it out" quando o efeito é irreversível<a class="headerlink" href="#desligue-o-try-it-out-quando-o-efeito-e-irreversivel" title="Permanent link">&para;</a></h4>
+<p>O Swagger UI liga <strong>Try it out</strong> em todos os verbos. Num gateway de mensagem,
+<code>POST /message/send-text</code> pela página de docs <strong>manda mensagem de verdade</strong>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nx">mountSwaggerUi</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/docs&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/openapi.json&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nx">ui</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">supportedSubmitMethods</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;get&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">},</span><span class="w">   </span><span class="c1">// só leitura pode ser executada</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="p">});</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="nx">mountSwaggerUi</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/docs&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/openapi.json&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">  </span><span class="nx">ui</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">supportedSubmitMethods</span><span class="o">:</span><span class="w"> </span><span class="p">[]</span><span class="w"> </span><span class="p">},</span><span class="w">        </span><span class="c1">// documenta, não executa</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="p">});</span>
+</code></pre></div>
+<p>O default continua sendo o do Swagger UI (todos os verbos) — é a escolha certa
+para a maioria das APIs, e agora é uma escolha.</p>
+<div class="admonition danger">
+<p class="admonition-title">Função em <code>ui</code> lança no mount</p>
+<p>As opções são serializadas em JSON dentro do <code>&lt;script&gt;</code> da página, e o
+<code>JSON.stringify</code> <strong>descarta função em silêncio</strong>. Um <code>requestInterceptor</code>
+passado aqui simplesmente nunca rodaria, sem nada indicando o porquê — então
+o <code>mountSwaggerUi</code> lança na hora, dizendo qual chave é a culpada. Opção do
+Swagger UI que recebe callback tem que ser ligada no browser.</p>
+</div>
+<h3 id="redoc-offline-instale-o-redoc-ao-lado-do-servico">Redoc offline: instale o <code>redoc</code> ao lado do serviço<a class="headerlink" href="#redoc-offline-instale-o-redoc-ao-lado-do-servico" title="Permanent link">&para;</a></h3>
+<p>O Swagger UI é offline por construção — os assets vêm do <code>swagger-ui-dist</code>,
+servidos em <code>${swaggerPath}/assets</code>. O renderer do Redoc tem ~1 MB e <strong>não</strong> é
+embutido: o pacote <code>redoc</code> traz 22 dependências e peers em <code>react</code>, <code>react-dom</code>,
+<code>styled-components</code>, <code>mobx</code> e <code>core-js</code>, bounds que nenhum serviço backend
+deveria herdar só para renderizar uma página de referência.</p>
+<p>Ele é <strong>peer dependency opcional</strong>. Instale e a página passa a servir o bundle
+do próprio serviço, sem tocar em CDN:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>npm<span class="w"> </span>install<span class="w"> </span>redoc
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th><code>bundle</code></th>
+<th>O que faz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"auto"</code> (default)</td>
+<td>Serve o bundle do <code>redoc</code> quando ele está instalado; cai para a CDN quando não está.</td>
+</tr>
+<tr>
+<td><code>"local"</code></td>
+<td>Serve do disco e <strong>lança no mount</strong> se o <code>redoc</code> não estiver instalado.</td>
+</tr>
+<tr>
+<td><code>"cdn"</code></td>
+<td>Sempre carrega da jsDelivr.</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nx">redoc</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">bundle</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;local&quot;</span><span class="w"> </span><span class="p">}</span><span class="w">                              </span><span class="c1">// falha alto, nunca degrada</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="nx">redoc</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">bundlePath</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;/opt/app/redoc.standalone.js&quot;</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="c1">// cópia sua, servida pelo SDK</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="nx">redoc</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">scriptUrl</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;/vendor/redoc.standalone.js&quot;</span><span class="w"> </span><span class="p">}</span><span class="w">     </span><span class="c1">// URL que você já serve</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Rede fechada: <code>"local"</code>, não <code>"auto"</code></p>
+<p>Em deploy air-gapped ou com CSP restritiva, <code>"auto"</code> cai silenciosamente
+para a CDN se alguém esquecer de instalar o <code>redoc</code> — e a página falha <strong>em
+branco</strong>, porque o <code>&lt;script&gt;</code> não carrega e o <code>Redoc.init</code> nunca roda.
+<code>"local"</code> transforma esse esquecimento num erro no boot.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Quando o bundle não carrega, a página explica</p>
+<p>Em vez da tela branca, ela mostra qual URL falhou, confirma que o
+<code>/openapi.json</code> continua de pé e diz como resolver. Vale para a CDN
+bloqueada e para um <code>scriptUrl</code> errado.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">O Redoc ainda busca a marca d'água dele</p>
+<p>Mesmo com o bundle local, o Redoc pede
+<code>https://cdn.redoc.ly/redoc/logo-mini.svg</code> — é o logo "API docs by Redocly"
+embutido no bundle deles, fora do controle do SDK. Sem rede, some a
+imagenzinha; a página renderiza normal.</p>
+</div>
+<div class="admonition check">
+<p class="admonition-title">Sem barra final também funciona</p>
+<p>A partir da v0.20.1 os assets do Swagger usam caminho <strong>absoluto</strong>
+(<code>/docs/assets/...</code>), então <code>GET /docs</code> <strong>e</strong> <code>GET /docs/</code> renderizam a UI
+completa. Antes, visitar <code>/docs</code> sem a barra buscava <code>/assets/...</code> e a página
+subia sem estilo (assets 404). Se você fixou uma versão anterior, atualize.</p>
+</div>
+<hr />
+<h2 id="6-montando-a-doc-manualmente-avancado">6. Montando a doc manualmente (avançado)<a class="headerlink" href="#6-montando-a-doc-manualmente-avancado" title="Permanent link">&para;</a></h2>
+<p>Se você não usa <code>createApp</code> (app Express legado, por exemplo), monte as peças na
+mão:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="k">import</span><span class="w"> </span><span class="nx">express</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;express&quot;</span><span class="p">;</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nx">createOpenApiRegistry</span><span class="p">,</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span><span class="nx">generateOpenApiDocument</span><span class="p">,</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span><span class="nx">mountOpenApiJson</span><span class="p">,</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">  </span><span class="nx">mountSwaggerUi</span><span class="p">,</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">  </span><span class="nx">mountRedoc</span><span class="p">,</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">express</span><span class="p">();</span>
+<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="kd">const</span><span class="w"> </span><span class="nx">registry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">createOpenApiRegistry</span><span class="p">();</span>
+<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a><span class="c1">// ... registry.register / registerPath ...</span>
+<a id="__codelineno-15-13" name="__codelineno-15-13" href="#__codelineno-15-13"></a>
+<a id="__codelineno-15-14" name="__codelineno-15-14" href="#__codelineno-15-14"></a><span class="kd">const</span><span class="w"> </span><span class="nb">document</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">generateOpenApiDocument</span><span class="p">(</span><span class="nx">registry</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-15-15" name="__codelineno-15-15" href="#__codelineno-15-15"></a><span class="w">  </span><span class="nx">info</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">title</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Minha API&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">version</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;1.0.0&quot;</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-15-16" name="__codelineno-15-16" href="#__codelineno-15-16"></a><span class="p">});</span>
+<a id="__codelineno-15-17" name="__codelineno-15-17" href="#__codelineno-15-17"></a>
+<a id="__codelineno-15-18" name="__codelineno-15-18" href="#__codelineno-15-18"></a><span class="nx">mountOpenApiJson</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/openapi.json&quot;</span><span class="p">,</span><span class="w"> </span><span class="nb">document</span><span class="p">);</span>
+<a id="__codelineno-15-19" name="__codelineno-15-19" href="#__codelineno-15-19"></a><span class="nx">mountSwaggerUi</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/docs&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/openapi.json&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">title</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Minha API&quot;</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-15-20" name="__codelineno-15-20" href="#__codelineno-15-20"></a><span class="nx">mountRedoc</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/redoc&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/openapi.json&quot;</span><span class="p">);</span>
+</code></pre></div>
+<p><code>generateOpenApiDocument</code> devolve um objeto JSON puro — dá para salvá-lo num
+arquivo, versioná-lo ou servi-lo de onde quiser.</p>
+<hr />
+<h2 id="recapitulando">Recapitulando<a class="headerlink" href="#recapitulando" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>createApp(options)</code> monta middlewares → routers (<code>configure</code>) → docs → erro,
+  nessa ordem; <code>runServer(app, { host, port })</code> sobe.</li>
+<li>Registre routers dentro de <code>configure</code>; <strong>não</strong> registre o error handler à mão.</li>
+<li>Documentação em 3 passos: <code>createOpenApiRegistry()</code> → <code>register</code>/<code>registerPath</code>
+  → passe o registry em <code>openapi</code>. Ganha <code>/openapi.json</code>, <code>/docs</code> e <code>/redoc</code>.</li>
+<li><code>swagger: { ui: {...} }</code> repassa opção para o <code>SwaggerUIBundle</code>; os defaults
+  daqui são <code>BaseLayout</code> (sem topbar Explore), <code>deepLinking</code> e
+  <code>persistAuthorization</code>.</li>
+<li>Swagger é offline; o Redoc também, uma vez instalado o <code>redoc</code>
+  (<code>bundle: "local"</code> para recusar o fallback de CDN). As duas páginas trazem
+  favicon, então nenhum pedido a <code>/favicon.ico</code> bate na raiz da sua API.</li>
+<li><code>/docs</code> e <code>/docs/</code> funcionam igual — assets em caminho absoluto. 🚀</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Voltar ao topo
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tracking", "navigation.sections", "navigation.top", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copiado para \u00e1rea de transfer\u00eancia", "clipboard.copy": "Copiar para \u00e1rea de transfer\u00eancia", "search.result.more.one": "Mais 1 nesta p\u00e1gina", "search.result.more.other": "Mais # nesta p\u00e1gina", "search.result.none": "Nenhum resultado encontrado", "search.result.one": "1 resultado encontrado", "search.result.other": "# resultados encontrados", "search.result.placeholder": "Digite para iniciar a busca", "search.result.term.missing": "Ausente", "select.version": "Selecione a vers\u00e3o"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -2,196 +2,490 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/changelog/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/changelog/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/changelog/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/installation/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/installation/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/installation/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/roadmap/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/roadmap/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/roadmap/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/tutorial/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/tutorial/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/tutorial/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/first-app/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/first-app/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/first-app/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/glossary/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/glossary/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/glossary/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/javascript/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/javascript/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/javascript/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/node/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/node/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/node/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/01-setup/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/01-setup/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/01-setup/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/02-crud/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/02-crud/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/02-crud/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/03-polish/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/03-polish/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/03-polish/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/migration/zod-4/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/migration/zod-4/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/migration/zod-4/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/admin-json/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/admin-json/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/admin-json/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/admin/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/admin/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/admin/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/api/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/api/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/api/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/asyncapi/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/asyncapi/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/asyncapi/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/auth/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/auth/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/auth/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/br-utils/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/br-utils/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/br-utils/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/database-advanced/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/database-advanced/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/database-advanced/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/database/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/database/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/database/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/downloads-logs/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/downloads-logs/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/downloads-logs/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/fields/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/fields/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/fields/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/flags-storage/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/flags-storage/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/flags-storage/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/hardening/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/hardening/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/hardening/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/jobs/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/jobs/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/jobs/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/oauth-webhooks/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/oauth-webhooks/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/oauth-webhooks/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/realtime/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/realtime/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/realtime/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/schemas/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/schemas/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/schemas/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/server-utils/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/server-utils/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/server-utils/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/settings/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/settings/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/settings/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/sms-telegram/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/sms-telegram/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/sms-telegram/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/testing/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/testing/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/testing/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/whatsapp/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/whatsapp/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/whatsapp/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/changelog/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/changelog/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/changelog/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/installation/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/installation/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/installation/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/roadmap/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/roadmap/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/roadmap/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/tutorial/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/tutorial/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/tutorial/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/first-app/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/first-app/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/first-app/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/glossary/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/glossary/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/glossary/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/javascript/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/javascript/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/javascript/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/node/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/getting-started/node/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/getting-started/node/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/01-setup/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/01-setup/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/01-setup/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/02-crud/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/02-crud/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/02-crud/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/03-polish/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/learn/03-polish/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/learn/03-polish/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/migration/zod-4/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/migration/zod-4/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/migration/zod-4/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/admin-json/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/admin-json/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/admin-json/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/admin/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/admin/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/admin/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/api/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/api/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/api/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/asyncapi/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/asyncapi/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/asyncapi/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/auth/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/auth/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/auth/"/>
     </url>
     <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/br-utils/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/br-utils/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/br-utils/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/database-advanced/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/database-advanced/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/database-advanced/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/database/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/database/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/database/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/downloads-logs/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/downloads-logs/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/downloads-logs/"/>
+    </url>
+    <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/fields/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/fields/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/fields/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/flags-storage/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/flags-storage/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/flags-storage/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/hardening/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/hardening/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/hardening/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/jobs/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/jobs/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/jobs/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/oauth-webhooks/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/oauth-webhooks/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/oauth-webhooks/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/realtime/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/realtime/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/realtime/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/schemas/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/schemas/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/schemas/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/server-utils/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/server-utils/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/server-utils/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/settings/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/settings/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/settings/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/sms-telegram/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/sms-telegram/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/sms-telegram/"/>
     </url>
     <url>
+        <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/testing/</loc>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/testing/"/>
+        <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/testing/"/>
+    </url>
+    <url>
         <loc>https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/whatsapp/</loc>
-        <lastmod>2026-07-03</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/en/recipes/whatsapp/"/>
         <xhtml:link rel="alternate" hreflang="pt" href="https://mauriciobenjamin700.github.io/tempest-express-sdk/recipes/whatsapp/"/>
