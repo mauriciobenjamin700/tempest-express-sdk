@@ -71,6 +71,19 @@ await broker.close(); // espera os handlers em execução e desconecta
 O `publish` resolve quando o RabbitMQ **confirma** que tem a mensagem, e rejeita quando
 ele não pôde recebê-la.
 
+Os assinantes de uma fila **dividem** o trabalho: cada mensagem vai para um deles, em
+rodízio, nos dois brokers. É assim que você adiciona workers. Quando duas partes do sistema
+precisam da mesma mensagem, publique em uma fila para cada:
+
+```ts
+await broker.publish("orders.email", order);
+await broker.publish("orders.invoice", order);
+```
+
+!!! note "O `MemoryBroker` não guarda mensagens"
+    Se ninguém assina a fila, o RabbitMQ guarda a mensagem para depois, e o `MemoryBroker`
+    descarta. Assine antes de publicar.
+
 ### Quando o broker cai
 
 Você não precisa escrever código de reconexão. Quando a conexão cai:
