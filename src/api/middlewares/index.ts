@@ -30,7 +30,9 @@ export {
   prometheusMiddleware,
 } from "@/api/middlewares/prometheus";
 export {
+  type HeaderKeyOptions,
   type JwtDecoderLike,
+  type JwtKeyOptions,
   type RateLimitKeyFunc,
   type RateLimitOptions,
   type RateLimitRedisLike,

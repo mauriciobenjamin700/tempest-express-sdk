@@ -9,7 +9,8 @@
 
 import { type BinaryLike, createHmac, timingSafeEqual } from "node:crypto";
 import { sendError } from "@/api/errors";
-import type { Request, RequestHandler } from "express";
+import { captureRawBody, getRawBody } from "@/api/rawBody";
+import express, { type Request, type RequestHandler } from "express";
 
 /** Options for {@link WebhookSignatureVerifier}. */
 export interface WebhookSignatureOptions {
@@ -23,6 +24,22 @@ export interface WebhookSignatureOptions {
   prefix?: string;
 }
 
+/** The body as received, or `undefined` while nothing holds it. */
+function receivedBody(req: Request): Buffer | string | undefined {
+  const raw = getRawBody(req);
+  if (raw !== undefined) return raw;
+  return Buffer.isBuffer(req.body) || typeof req.body === "string" ? req.body : undefined;
+}
+
+/** Whether the request declares a body, as RFC 9112 defines it. */
+function declaresBody(req: Request): boolean {
+  const length = req.header("content-length");
+  return (
+    req.header("transfer-encoding") !== undefined ||
+    (length !== undefined && Number(length) > 0)
+  );
+}
+
 /** Verifies an HMAC webhook signature over a raw request body. */
 export class WebhookSignatureVerifier {
   private readonly secret: BinaryLike;
@@ -34,8 +51,13 @@ export class WebhookSignatureVerifier {
   /**
    * @param secret - The shared signing secret.
    * @param options - Algorithm, header name, encoding and optional prefix.
+   * @throws {Error} When the secret is empty: anyone can sign with an empty key, so an
+   *   unset environment variable would let every request in.
    */
   constructor(secret: string | Buffer, options: WebhookSignatureOptions = {}) {
+    if (!secret?.length) {
+      throw new Error("WebhookSignatureVerifier: the signing secret is empty");
+    }
     this.secret = secret;
     this.algorithm = options.algorithm ?? "sha256";
     this.headerName = options.headerName ?? "X-Signature";
@@ -79,30 +101,57 @@ export class WebhookSignatureVerifier {
   /**
    * Build an Express middleware that rejects requests with a bad signature.
    *
-   * The route **must** receive the raw body as a `Buffer` — mount
-   * `express.raw({ type: "..." })` (matching every content type) before this
-   * middleware so `req.body` is the raw bytes. On success the request proceeds
-   * (parse `req.body` yourself).
+   * It checks the bytes as they arrived: the ones `createApp` keeps, those of an
+   * `express.raw()` mounted before, or, when nothing read the body yet, the stream
+   * itself (`req.body` is then a `Buffer`, up to 100 kB).
+   *
+   * When some other parser already consumed the body, the bytes are gone and the
+   * request fails with a 500 that says so. Give that parser
+   * `verify: captureRawBody`, or mount this middleware before it.
    *
    * @param options - Custom error message.
    * @returns An Express middleware.
    */
   middleware(options: { errorMessage?: string } = {}): RequestHandler {
     const errorMessage = options.errorMessage ?? "Invalid webhook signature";
-    return (req: Request, res, next) => {
-      const signature = req.header(this.headerName) ?? "";
-      const body: BinaryLike = Buffer.isBuffer(req.body)
-        ? req.body
-        : Buffer.from(typeof req.body === "string" ? req.body : "");
-      if (!signature || !this.verify(body, signature)) {
+    const read = express.raw({ type: () => true, verify: captureRawBody });
+
+    return (req, res, next) => {
+      const refuse = (): void => {
         sendError(req, res, 401, {
           detail: errorMessage,
           code: "UNAUTHORIZED",
           details: {},
         });
+      };
+      const signature = req.header(this.headerName);
+      if (!signature) {
+        refuse();
         return;
       }
-      next();
+      const check = (): void => {
+        const body = receivedBody(req);
+        if (body === undefined && declaresBody(req)) {
+          next(
+            new Error(
+              "WebhookSignatureVerifier: a parser consumed the body before it could be " +
+                "verified. Use createApp, or `express.json({ verify: captureRawBody })`.",
+            ),
+          );
+        } else if (this.verify(body ?? "", signature)) {
+          next();
+        } else {
+          refuse();
+        }
+      };
+      if (receivedBody(req) !== undefined) {
+        check();
+        return;
+      }
+      read(req, res, (error?: unknown) => {
+        if (error) next(error);
+        else check();
+      });
     };
   }
 }

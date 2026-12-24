@@ -9,14 +9,17 @@
  * @see https://github.com/mauriciobenjamin700 (zap-api)
  */
 
+import { deliver } from "@/integrations/delivery";
 import type {
   InboundHandler,
+  InboundMessage,
   MediaKind,
   MessagingProvider,
   OutboundMedia,
   OutboundResult,
   SendOptions,
 } from "@/integrations/provider";
+import { RoomSubscription } from "@/integrations/roomSubscription";
 import { HTTPClient } from "@/utils/httpClient";
 
 /** Options for {@link WhatsAppProvider}. */
@@ -27,8 +30,19 @@ export interface WhatsAppProviderOptions {
   apiKey: string;
   /** WebSocket URL. Defaults to `baseUrl` with `http(s)`→`ws(s)` + `/ws`. */
   wsUrl?: string;
-  /** Per-request timeout in ms. Default 15000. */
+  /** Timeout of a request, and of opening the WebSocket, in ms. Default 15000. */
   timeoutMs?: number;
+  /**
+   * First wait before restoring a lost subscription, in ms. Default 1000. It doubles
+   * with each attempt, up to 30 seconds.
+   */
+  reconnectDelayMs?: number;
+  /**
+   * Time between the pings that check a subscription, in ms. Default 30000. A gateway
+   * that lets one pass without an answer is taken for dead, and the subscription is
+   * restored. `0` turns the check off.
+   */
+  pingIntervalMs?: number;
 }
 
 /** Route suffix per media kind. */
@@ -50,6 +64,9 @@ export class WhatsAppProvider implements MessagingProvider {
   private readonly http: HTTPClient;
   private readonly apiKey: string;
   private readonly wsUrl: string;
+  private readonly timeoutMs: number;
+  private readonly reconnectDelayMs: number;
+  private readonly pingIntervalMs: number;
 
   /**
    * @param options - Base URL, API key and optional WebSocket URL.
@@ -57,10 +74,13 @@ export class WhatsAppProvider implements MessagingProvider {
   constructor(options: WhatsAppProviderOptions) {
     this.apiKey = options.apiKey;
     this.wsUrl = options.wsUrl ?? deriveWsUrl(options.baseUrl);
+    this.timeoutMs = options.timeoutMs ?? 15000;
+    this.reconnectDelayMs = options.reconnectDelayMs ?? 1000;
+    this.pingIntervalMs = options.pingIntervalMs ?? 30_000;
     this.http = new HTTPClient({
       baseUrl: options.baseUrl.replace(/\/$/, ""),
       defaultHeaders: { "x-api-key": options.apiKey, "content-type": "application/json" },
-      timeoutMs: options.timeoutMs ?? 15000,
+      timeoutMs: this.timeoutMs,
     });
   }
 
@@ -119,11 +139,27 @@ export class WhatsAppProvider implements MessagingProvider {
     };
   }
 
+  /**
+   * Whether a number has WhatsApp.
+   *
+   * @param number - The number, with country code.
+   * @returns What the gateway says.
+   * @throws {Error} When the gateway could not say, such as with a wrong API key or no
+   *   open session. That is not the same as a number that does not exist.
+   */
   async checkNumber(number: string): Promise<boolean> {
     const res = await this.http.get(
       `/message/check-number/${encodeURIComponent(number)}`,
     );
-    const data = (await res.json().catch(() => ({}))) as { exists?: boolean };
+    const data = (await res.json().catch(() => ({}))) as {
+      exists?: boolean;
+      error?: string;
+    };
+    if (!res.ok) {
+      throw new Error(
+        `zap-api check-number failed (${res.status}): ${data.error ?? res.statusText}`,
+      );
+    }
     return data.exists === true;
   }
 
@@ -143,6 +179,19 @@ export class WhatsAppProvider implements MessagingProvider {
     return this.postJson("/session/start", {});
   }
 
+  /**
+   * Subscribe to inbound messages over the gateway's WebSocket.
+   *
+   * A connection lost later is restored in the background, with increasing waits, until
+   * the returned function is called. Messages that arrive while it is down are not sent
+   * again; receive them through {@link makeWhatsAppWebhookRouter} when none can be
+   * missed. A handler that fails is logged and the subscription goes on.
+   *
+   * @param handler - Invoked for each inbound message.
+   * @param room - Conversation to scope to; `"*"` for all. Default `"*"`.
+   * @returns The unsubscribe function, once the gateway accepted the connection.
+   * @throws {Error} When `ws` is not installed or the first connection fails.
+   */
   async onMessage(handler: InboundHandler, room = "*"): Promise<() => Promise<void>> {
     let ws: typeof import("ws");
     try {
@@ -153,51 +202,48 @@ export class WhatsAppProvider implements MessagingProvider {
         { cause },
       );
     }
-    const socket = new ws.WebSocket(this.wsUrl, {
-      headers: { "x-api-key": this.apiKey },
+    const subscription = new RoomSubscription({
+      open: () =>
+        new ws.WebSocket(this.wsUrl, {
+          headers: { "x-api-key": this.apiKey },
+          handshakeTimeout: this.timeoutMs,
+        }),
+      room,
+      delayMs: this.reconnectDelayMs,
+      pingIntervalMs: this.pingIntervalMs,
+      onFrame: (frame) => {
+        const message = parseMessageFrame(frame);
+        if (message !== null) void deliver("whatsapp", handler, message);
+      },
     });
-
-    socket.on("open", () => {
-      socket.send(JSON.stringify({ action: "subscribe", room }));
-    });
-    socket.on("message", (raw: unknown) => {
-      let frame: { type?: string; payload?: unknown };
-      try {
-        frame = JSON.parse(String(raw));
-      } catch {
-        return;
-      }
-      if (frame.type === "message" && frame.payload) {
-        const p = frame.payload as Record<string, unknown>;
-        void handler({
-          from: String(p.remoteJid ?? ""),
-          messageId: String(p.messageId ?? ""),
-          ...(typeof p.text === "string" ? { text: p.text } : {}),
-          mediaType: (p.mediaType as InboundMessageMediaType) ?? null,
-          timestamp: String(p.timestamp ?? ""),
-          ...(p.direction === "incoming" || p.direction === "outgoing"
-            ? { direction: p.direction }
-            : {}),
-        });
-      }
-    });
-
-    return async () => {
-      try {
-        socket.send(JSON.stringify({ action: "unsubscribe", room }));
-      } catch {
-        // socket may already be closed.
-      }
-      socket.close();
-    };
+    await subscription.connect();
+    return () => subscription.stop();
   }
 }
 
-/** The media-type union carried on inbound frames. */
-type InboundMessageMediaType =
-  | "image"
-  | "video"
-  | "audio"
-  | "document"
-  | "sticker"
-  | null;
+/**
+ * Read a gateway frame.
+ *
+ * @param text - The frame as received.
+ * @returns The message it carries, or `null` for any other frame.
+ */
+function parseMessageFrame(text: string): InboundMessage | null {
+  let frame: { type?: string; payload?: Record<string, unknown> } | null;
+  try {
+    frame = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (frame?.type !== "message" || !frame.payload) return null;
+  const { payload } = frame;
+  return {
+    from: String(payload.remoteJid ?? ""),
+    messageId: String(payload.messageId ?? ""),
+    ...(typeof payload.text === "string" ? { text: payload.text } : {}),
+    mediaType: (payload.mediaType as InboundMessage["mediaType"]) ?? null,
+    timestamp: String(payload.timestamp ?? ""),
+    ...(payload.direction === "incoming" || payload.direction === "outgoing"
+      ? { direction: payload.direction }
+      : {}),
+  };
+}

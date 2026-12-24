@@ -15,6 +15,12 @@ const uri = totp.provisioningUri(secret, "ana@example.com"); // renderize como Q
 totp.verify(secret, "123456");                            // true / false (janela ±1)
 ```
 
+!!! warning "`verify` aceita o mesmo código mais de uma vez"
+    Um código vale por até 90 segundos. Num login, guarde o passo que
+    `totp.matchStep(secret, code)` devolve e recuse um igual ou menor, ou use o
+    [`MfaService`](auth.md#fluxos-mfa-ativacao-e-reset-de-senha), que já faz isso e limita
+    as tentativas.
+
 ## HTTP client resiliente
 
 `HTTPClient` embrulha o `fetch` nativo com retry (backoff) + circuit breaker por

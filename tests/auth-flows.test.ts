@@ -17,7 +17,7 @@ import {
   makeAuthRouter,
   runServer,
 } from "@/index";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /** Combined in-memory store implementing every auth port. */
 class Store implements UserStore, MfaStore, ActivationStore, PasswordResetStore {
@@ -96,6 +96,7 @@ class Store implements UserStore, MfaStore, ActivationStore, PasswordResetStore 
 let server: Server;
 let base: string;
 let store: Store;
+let resetToken: string | undefined;
 
 beforeAll(async () => {
   store = new Store();
@@ -114,6 +115,9 @@ beforeAll(async () => {
             password,
             passwordMinLength: 8,
           }),
+          onPasswordResetRequested: ({ token }) => {
+            resetToken = token;
+          },
           mfa: new MfaService({ store, totp: new TOTPHelper({ issuer: "Test" }) }),
         }),
       );
@@ -141,8 +145,8 @@ describe("password reset flow", () => {
 
     const req = await post("/auth/password-reset/request", { email: "r@x.com" });
     expect(req.status).toBe(202);
-    const { token } = (await req.json()) as { token: string };
-    expect(token).toBeTruthy();
+    expect(await req.json()).toEqual({ requested: true });
+    const token = await vi.waitUntil(() => resetToken);
 
     const confirm = await post("/auth/password-reset/confirm", {
       token,

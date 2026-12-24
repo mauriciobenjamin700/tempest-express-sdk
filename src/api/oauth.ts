@@ -93,8 +93,28 @@ export abstract class BaseOAuthClient {
   protected userinfoUrl(): string | null {
     return null;
   }
-  /** Map a raw userinfo payload to {@link OAuthUser}. */
+  /**
+   * Map a raw userinfo payload to {@link OAuthUser}. Read the id with
+   * {@link BaseOAuthClient.requireSubject}.
+   */
   protected abstract parseUser(payload: Record<string, unknown>): OAuthUser;
+
+  /**
+   * Turn the provider's user id into a subject.
+   *
+   * Converting whatever is there would give every user without an id the subject
+   * `"undefined"`, and so the same account.
+   *
+   * @param id - The id as the provider sent it.
+   * @returns The subject.
+   * @throws {OAuthError} When it is not a number or a non-empty string.
+   */
+  protected requireSubject(id: unknown): string {
+    if ((typeof id === "string" && id !== "") || typeof id === "number") {
+      return String(id);
+    }
+    throw new OAuthError({ message: `${this.providerName}: userinfo has no user id` });
+  }
 
   /**
    * Build the fully-formed authorize URL to redirect the user to.
@@ -112,11 +132,15 @@ export abstract class BaseOAuthClient {
       state,
       ...extra,
     });
-    return `${this.authorizeUrl()}?${params.toString()}`;
+    const endpoint = this.authorizeUrl();
+    return `${endpoint}${endpoint.includes("?") ? "&" : "?"}${params.toString()}`;
   }
 
   /**
    * Exchange an authorization code for tokens.
+   *
+   * The status alone does not tell: GitHub answers a refused code with a 200 and an
+   * `error` field.
    *
    * @param code - The `code` query param from the callback.
    * @returns The parsed token bundle.
@@ -143,9 +167,19 @@ export abstract class BaseOAuthClient {
         details: { body: await safeText(response) },
       });
     }
-    const payload = (await response.json()) as Record<string, unknown>;
+    const payload = await jsonObject(response, "token exchange");
+    const accessToken = payload.access_token;
+    if (payload.error || typeof accessToken !== "string" || accessToken === "") {
+      throw new OAuthError({
+        message: "token exchange returned no access token",
+        details: {
+          error: payload.error ?? null,
+          errorDescription: payload.error_description ?? null,
+        },
+      });
+    }
     return {
-      accessToken: String(payload.access_token),
+      accessToken,
       tokenType: (payload.token_type as string) ?? "Bearer",
       refreshToken: (payload.refresh_token as string) ?? null,
       idToken: (payload.id_token as string) ?? null,
@@ -160,7 +194,8 @@ export abstract class BaseOAuthClient {
    *
    * @param tokens - The tokens from {@link exchangeCode}.
    * @returns The normalized user.
-   * @throws {OAuthError} When userinfo is unconfigured or the call fails.
+   * @throws {OAuthError} When userinfo is unconfigured, the call fails or the answer
+   *   does not identify a user.
    */
   async fetchUser(tokens: OAuthTokens): Promise<OAuthUser> {
     const url = this.userinfoUrl();
@@ -182,7 +217,7 @@ export abstract class BaseOAuthClient {
         details: { body: await safeText(response) },
       });
     }
-    return this.parseUser((await response.json()) as Record<string, unknown>);
+    return this.parseUser(await jsonObject(response, "userinfo"));
   }
 }
 
@@ -192,6 +227,18 @@ async function safeText(response: Response): Promise<string> {
   } catch {
     return "";
   }
+}
+
+/** Read a successful answer as a JSON object, whatever the provider sent. */
+async function jsonObject(
+  response: Response,
+  step: string,
+): Promise<Record<string, unknown>> {
+  const payload: unknown = await response.json().catch(() => null);
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new OAuthError({ message: `${step} did not return a JSON object` });
+  }
+  return payload as Record<string, unknown>;
 }
 
 /** Google identity (OIDC). Default scopes: `openid email profile`. */
@@ -212,7 +259,7 @@ export class GoogleOAuthClient extends BaseOAuthClient {
   protected parseUser(payload: Record<string, unknown>): OAuthUser {
     return {
       provider: this.providerName,
-      subject: String(payload.sub),
+      subject: this.requireSubject(payload.sub),
       email: (payload.email as string) ?? null,
       name: (payload.name as string) ?? null,
       picture: (payload.picture as string) ?? null,
@@ -239,7 +286,7 @@ export class GitHubOAuthClient extends BaseOAuthClient {
   protected parseUser(payload: Record<string, unknown>): OAuthUser {
     return {
       provider: this.providerName,
-      subject: String(payload.id),
+      subject: this.requireSubject(payload.id),
       email: (payload.email as string) ?? null,
       name: (payload.name as string) ?? (payload.login as string) ?? null,
       picture: (payload.avatar_url as string) ?? null,
@@ -290,7 +337,7 @@ export class OIDCProvider extends BaseOAuthClient {
   protected parseUser(payload: Record<string, unknown>): OAuthUser {
     return {
       provider: this.providerName,
-      subject: String(payload.sub ?? payload.id),
+      subject: this.requireSubject(payload.sub ?? payload.id),
       email: (payload.email as string) ?? null,
       name: (payload.name as string) ?? null,
       picture: (payload.picture as string) ?? null,

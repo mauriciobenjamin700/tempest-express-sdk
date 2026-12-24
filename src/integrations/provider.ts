@@ -88,7 +88,8 @@ export interface MessagingProvider {
   /**
    * Subscribe to inbound messages; resolves to an unsubscribe function.
    * Present only on channels with a live subscription (WhatsApp `/ws`,
-   * Telegram long-polling).
+   * Telegram long-polling). A handler that throws is logged and does not end the
+   * subscription.
    *
    * @param handler - Invoked for each inbound message.
    * @param room - Conversation to scope to; `"*"` for all. Default `"*"`.

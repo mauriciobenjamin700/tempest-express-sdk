@@ -7,8 +7,12 @@
  * so they render as the canonical error envelope.
  */
 
-import { ForbiddenException, UnauthorizedException } from "@/exceptions/http";
-import type { JWTUtils, JwtClaims } from "@/utils/jwt";
+import {
+  ForbiddenException,
+  InvalidTokenException,
+  UnauthorizedException,
+} from "@/exceptions/http";
+import { type JWTUtils, type JwtClaims, isAccessToken } from "@/utils/jwt";
 import type { Request, RequestHandler } from "express";
 
 declare global {
@@ -39,13 +43,19 @@ export function getAuth(req: Request): JwtClaims | null {
 export interface JwtAuthOptions {
   /** When `true` (default), a missing/invalid token rejects with 401. */
   required?: boolean;
+  /**
+   * Values of the `type` claim accepted besides `"access"`, for services that mint
+   * their own kinds of token. Tokens without a `type` are always accepted; the SDK's
+   * `"refresh"` and `"mfa"` tokens are not, because neither proves a complete login.
+   */
+  acceptTypes?: readonly string[];
 }
 
 /**
  * Build middleware that decodes the bearer token and sets `req.auth`.
  *
  * @param jwt - The JWT helper used to verify tokens.
- * @param options - Whether authentication is required.
+ * @param options - Whether authentication is required, and which tokens count.
  * @returns An Express middleware.
  */
 export function makeJwtAuthMiddleware(
@@ -66,6 +76,9 @@ export function makeJwtAuthMiddleware(
     jwt
       .decode(token)
       .then((claims) => {
+        if (!isAccessToken(claims, options.acceptTypes)) {
+          throw new InvalidTokenException({ message: "Not an access token" });
+        }
         req.auth = claims;
         next();
       })

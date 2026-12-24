@@ -63,13 +63,37 @@ export const userPublicSchema = z
   })
   .openapi("UserPublic");
 
-/** Response body for `POST /auth/signup` and `POST /auth/login`. */
+/** Response body for `POST /auth/login` and `POST /auth/refresh`. */
 export const authResponseSchema = z
   .object({
     user: userPublicSchema,
     tokens: tokenPairSchema,
   })
   .openapi("AuthResponse");
+
+/**
+ * Response body for `POST /auth/signup`.
+ *
+ * `tokens` is a union rather than `.nullable()`: the generator drops the `null` of a
+ * nullable schema that is also a component, and clients would be told it never happens.
+ */
+export const signupResponseSchema = z
+  .object({
+    user: userPublicSchema,
+    tokens: z.union([tokenPairSchema, z.null()]).openapi({
+      description: "Tokens, or null while the account still has to be activated.",
+    }),
+  })
+  .openapi("SignupResponse");
+
+/** Body of `POST /auth/mfa/enroll`. */
+export const mfaEnrollSchema = z
+  .object({
+    code: z.string().min(1).optional().openapi({
+      description: "Current authenticator code; required when MFA is already on.",
+    }),
+  })
+  .openapi("MfaEnroll");
 
 /** MFA enrollment response (`POST /auth/mfa/enroll`). */
 export const mfaEnrollResponseSchema = z
@@ -116,6 +140,8 @@ export type RefreshInput = z.infer<typeof refreshSchema>;
 export type TokenPair = z.infer<typeof tokenPairSchema>;
 export type UserPublic = z.infer<typeof userPublicSchema>;
 export type AuthResponse = z.infer<typeof authResponseSchema>;
+export type SignupResponse = z.infer<typeof signupResponseSchema>;
+export type MfaEnrollInput = z.infer<typeof mfaEnrollSchema>;
 export type MfaCodeInput = z.infer<typeof mfaCodeSchema>;
 export type MfaChallengeInput = z.infer<typeof mfaChallengeSchema>;
 export type ActivationInput = z.infer<typeof activationSchema>;

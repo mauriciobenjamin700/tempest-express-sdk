@@ -4,8 +4,10 @@
  * Sessions are keyed by the SHA-256 hash of the opaque cookie value, so a leak
  * of the store yields no reusable cookies. The {@link SessionStore} interface is
  * narrow; {@link MemorySessionStore} is the in-process implementation for
- * dev/tests/single-replica (a Redis store is a planned follow-up).
+ * dev/tests/single-replica, and `RedisSessionStore` the one for several.
  */
+
+import { MapSweeper } from "@/utils/sweep";
 
 /** A persisted session row. */
 export interface Session {
@@ -38,6 +40,10 @@ export interface SessionStore {
 /** In-process {@link SessionStore} with a secondary user index. */
 export class MemorySessionStore implements SessionStore {
   private readonly byHash = new Map<string, Session>();
+  private readonly sweeper = new MapSweeper(
+    this.byHash,
+    (session: Session, now) => session.expiresAt <= now,
+  );
 
   private live(session: Session | undefined, idHash: string): Session | null {
     if (!session) return null;
@@ -53,6 +59,7 @@ export class MemorySessionStore implements SessionStore {
   }
 
   async set(session: Session): Promise<void> {
+    this.sweeper.sweep(Date.now());
     this.byHash.set(session.idHash, session);
   }
 

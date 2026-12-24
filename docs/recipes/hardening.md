@@ -12,8 +12,9 @@ dependências externas.
 
 !!! tip "Ordem importa"
     Middlewares rodam na ordem em que você os registra. A ordem recomendada:
-    request-id → tracing → body-size → rate-limit → CSRF → idempotência → suas
-    rotas → handlers de erro (`registerExceptionHandlers`, sempre por último).
+    request-id → tracing → body-size → parsers → rate-limit → CSRF → autenticação →
+    idempotência → suas rotas → handlers de erro (`registerExceptionHandlers`, sempre por
+    último).
 
 ---
 
@@ -47,13 +48,22 @@ import {
   rateLimitMiddleware,
 } from "tempest-express-sdk";
 
-// por API key (cai para IP se ausente)
-app.use(rateLimitMiddleware({ keyFunc: keyByHeader("x-api-key") }));
+// por API key (cai para IP se ausente ou desconhecida)
+app.use(
+  rateLimitMiddleware({
+    keyFunc: keyByHeader("x-api-key", { verify: (key) => apiKeys.exists(key) }),
+  }),
+);
 
 // por usuário autenticado (claim `sub` do JWT; cai para IP se anônimo)
 const jwt = new JWTUtils(process.env.JWT_SECRET ?? "dev-secret");
 app.use(rateLimitMiddleware({ keyFunc: keyByJwtSubject(jwt) }));
 ```
+
+!!! warning "Quem escreve o header é o cliente"
+    Sem `verify`, cada valor novo de `x-api-key` ganha um bucket novo, e quem inventa um
+    por request nunca é limitado. Só dispense a checagem quando algo antes do rate limit
+    já recusa chave desconhecida.
 
 !!! warning "Atrás de um proxy, resolva o IP de um header confiável"
     O IP padrão é o peer de transporte — que vira o **proxy** quando há um
@@ -64,8 +74,9 @@ app.use(rateLimitMiddleware({ keyFunc: keyByJwtSubject(jwt) }));
 ### Multi-réplica: store no Redis
 
 Um único script Lua poda membros expirados, conta e adiciona o novo hit
-atomicamente — sem corrida entre contar e adicionar. Em erro do backend, o
-request é liberado quando `failOpen` (o padrão).
+atomicamente — sem corrida entre contar e adicionar. Quando o Redis falha, ou passa de
+`timeoutMs` (1000 por padrão), o request é liberado se `failOpen` (o padrão), e o log
+avisa uma vez.
 
 ```ts
 import { RedisRateLimitStore, rateLimitMiddleware } from "tempest-express-sdk";
@@ -82,6 +93,13 @@ app.use(
   }),
 );
 ```
+
+!!! tip "Redis fora do ar sem pagar a espera"
+    Desconectado, o node-redis **enfileira** os comandos até reconectar, então cada
+    request espera o `timeoutMs` inteiro. Com
+    `createClient({ url, disableOfflineQueue: true })` o comando falha na hora. O
+    `RedisIdempotencyStore` e o `RedisSessionStore` também têm `timeoutMs` (5000 por
+    padrão), mas respondem com erro em vez de liberar.
 
 ---
 
@@ -100,9 +118,44 @@ app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024, excludePaths: ["/upload
 
 !!! note "Registre antes dos parsers"
     Coloque-o antes de `express.json()` para cortar o corpo antes de bufferizá-lo.
-    O check de `Content-Length` cobre o caso comum; o monitor de stream conta os
-    bytes sem roubá-los do parser (o Node entrega cada chunk a todos os
-    listeners) e destrói o request no estouro.
+    O check de `Content-Length` cobre o caso comum. Num corpo sem tamanho declarado, os
+    bytes são contados conforme chegam, sem começar a leitura: um middleware assíncrono
+    no meio do caminho não faz o parser perder nada. No estouro o cliente recebe o `413`,
+    a conexão fecha e ler `req.body` passa a lançar, para a rota não seguir com um corpo
+    pela metade.
+
+    No `createApp`, os parsers de JSON e de formulário já rodam antes do `configure`, com
+    o teto de `jsonLimit`. Ali este middleware cobre o que eles não leem, como um upload.
+
+### Nada roda por um corpo recusado
+
+Um corpo sem tamanho declarado só se revela grande demais no meio do caminho. Até lá, o que
+não espera por ele já pode ter rodado: uma rota `POST /orders/42/cancel` que ignora o corpo
+cancela o pedido, e o cliente recebe `413`. Há dois jeitos de evitar isso.
+
+**A ordem segura.** O parser vem logo depois do limite, e todo o resto depois do parser. Ele
+espera o fim do corpo e não deixa passar um que foi recusado:
+
+```ts
+app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024 }));
+app.use(express.json());
+app.use(rateLimitMiddleware());
+app.use(routes);
+```
+
+Isso vale para os tipos que o parser lê. Um `text/plain` passa direto pelo `express.json()`.
+
+**`waitForBody`.** O request só segue quando o corpo inteiro chegou dentro do teto, seja de
+que tipo for:
+
+```ts
+app.use(bodySizeLimitMiddleware({ maxBytes: 1024 * 1024, waitForBody: true }));
+```
+
+!!! warning "Custa memória"
+    Com `waitForBody`, cada request sem tamanho declarado ocupa até `maxBytes` de memória
+    enquanto chega. Use em API com teto pequeno, e deixe desligado onde uploads grandes são
+    lidos em stream. Um request com `Content-Length` não espera: o tamanho já foi conferido.
 
 ---
 
@@ -136,7 +189,7 @@ Métodos seguros (GET/HEAD/OPTIONS) sempre passam. A comparação é
 Um cliente que reenvia um POST com o mesmo `Idempotency-Key` recebe a **resposta
 original** de volta, sem efeito colateral duplicado (uma segunda cobrança, um
 segundo pedido). Só verbos mutáveis são elegíveis; a chave é escopada por
-`(método, path, key)`.
+`(método, path, usuário, key)`.
 
 ```ts
 import {
@@ -152,9 +205,30 @@ app.use(
 );
 ```
 
-A resposta replayada carrega `Idempotent-Replayed: true`. Só respostas `2xx` são
-cacheadas — erros continuam retentáveis. Em produção multi-réplica, use
-`RedisIdempotencyStore(client)`.
+A resposta replayada carrega `Idempotent-Replayed: true` e repete status, corpo e
+cabeçalhos da rota, menos os cookies. Só respostas `2xx` são guardadas — erros continuam
+retentáveis.
+
+| O cliente repete a chave… | Resposta |
+| --- | --- |
+| depois que a original terminou | a original, com `Idempotent-Replayed: true` |
+| enquanto a original ainda roda | **409** `IDEMPOTENCY_KEY_IN_USE` + `Retry-After` |
+| com outro corpo ou outra query string | **422** `IDEMPOTENCY_KEY_REUSED` |
+
+!!! warning "Monte depois da autenticação"
+    A chave pertence a quem pediu: `req.auth.sub`, ou `req.session.userId`. Se o
+    middleware roda antes de saber quem é, ele só devolve a resposta para o mesmo header
+    `Authorization` (ou `Cookie`), e um cliente que renovou o token entre as tentativas
+    recebe **422**. Se a sua identidade vem de outro lugar, diga qual é:
+    `scope: (req) => String(req.header("x-tenant"))`.
+
+A chave fica reservada enquanto a rota roda. Se o processo morrer no meio, a reserva cai
+em `reservationTtlSeconds` (60 por padrão): deixe esse valor acima da sua rota mais lenta.
+Um corpo acima de `maxBodyBytes` (5 MiB) é enviado, mas não guardado.
+
+Em produção multi-réplica, use `RedisIdempotencyStore(client)`. Um store seu precisa
+implementar `reserve` e `release` para barrar repetições simultâneas entre processos; sem
+eles, a reserva vale só dentro de cada um.
 
 ---
 
@@ -188,7 +262,7 @@ process.on("SIGTERM", async () => {
 `createApp` já instala o `requestIdMiddleware`: lê/gera um `X-Request-ID` (com
 validação contra CRLF injection), ecoa na resposta e o expõe via
 `getRequestId()`. Some `requestTracingMiddleware` para uma linha de log
-estruturada por request (método, path, status, duração, request-id):
+estruturada por request (método, path, rota, status, duração, request-id):
 
 ```ts
 import { requestTracingMiddleware } from "tempest-express-sdk";
@@ -196,13 +270,16 @@ import { requestTracingMiddleware } from "tempest-express-sdk";
 app.use(requestTracingMiddleware({ exemptPaths: ["/health"] }));
 ```
 
+`path` é o caminho pedido, sem a query string (`/users/42`); `route` é o padrão que
+respondeu (`/users/:id`), bom para agrupar.
+
 ---
 
 ## 7. Métricas por request (Prometheus)
 
 Complementa o `/metrics` de sistema (`makeMetricsRouter`) com instrumentação
 **por request**: um contador rotulado por método/status e um histograma de
-latência.
+latência por método/rota.
 
 ```ts
 import { prometheusMiddleware } from "tempest-express-sdk";
@@ -213,8 +290,19 @@ app.get("/metrics", (_req, res) => res.type("text/plain").send(metrics.render())
 ```
 
 `metrics.render()` devolve texto Prometheus: `http_requests_total{method,status}`
-e `http_request_duration_seconds_{bucket,sum,count}`. Use `req.route?.path` como
-rótulo mantém a cardinalidade baixa (padrão de rota, não path com ids).
+e `http_request_duration_seconds_{bucket,sum,count}{method,route}`.
+
+O rótulo `route` nunca leva valores vindos do cliente, então a cardinalidade fica limitada
+às rotas que você escreveu:
+
+| Quem respondeu | `route` |
+| --- | --- |
+| `router.get("/:id")` montado em `/users` | `/users/:id` |
+| um middleware montado em `/static` | `/static` |
+| `router.get("/info")` montado numa expressão regular | `/(regex)/info` |
+| ninguém (404) | `(unmatched)` |
+
+Registre o middleware no app, antes dos routers.
 
 ---
 
@@ -225,7 +313,7 @@ rótulo mantém a cardinalidade baixa (padrão de rota, não path com ids).
 | `rateLimitMiddleware` | abuso / força-bruta | `429` |
 | `bodySizeLimitMiddleware` | payloads gigantes | `413` |
 | `csrfMiddleware` | CSRF em auth por cookie | `403` |
-| `idempotencyMiddleware` | efeitos duplicados em retry | — (replay) |
+| `idempotencyMiddleware` | efeitos duplicados em retry | replay, `409` ou `422` |
 | `GracefulShutdown` | requests cortados no deploy | `503` |
 | `requestTracingMiddleware` | logs sem correlação | — |
 | `prometheusMiddleware` | falta de métricas por rota | — |

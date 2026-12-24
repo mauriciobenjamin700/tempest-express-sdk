@@ -1,8 +1,8 @@
 /**
  * Application factory and server runner, mirroring `api.app` + `api.server`.
  *
- * {@link createApp} wires the conventional middleware stack (JSON body parsing,
- * request-id propagation, optional CORS), mounts the health endpoint, lets the
+ * {@link createApp} wires the conventional middleware stack (request-id propagation,
+ * optional CORS, JSON body parsing), mounts the health endpoint, lets the
  * caller register routers and OpenAPI paths via a `configure` hook, mounts
  * native Swagger UI + Redoc, then registers the error-handling stack last.
  * {@link runServer} starts listening and logs the bound address.
@@ -32,6 +32,7 @@ import {
   type OpenAPIRegistry,
   generateOpenApiDocument,
 } from "@/api/openapi";
+import { captureRawBody } from "@/api/rawBody";
 import {
   type AsyncApiRegistry,
   type GenerateAsyncApiOptions,
@@ -122,18 +123,23 @@ function corsMiddleware(origins: string | string[]): RequestHandler {
 /**
  * Build a fully wired Express application.
  *
+ * The body parsers come after the request id and CORS, so a body they refuse is answered
+ * with the id to look up in the logs and in a form the browser lets the page read. They
+ * keep the raw bytes for {@link getRawBody}.
+ *
  * @param options - Middleware, health, OpenAPI docs and error options.
  * @returns The configured Express app, ready to {@link runServer}.
  */
 export async function createApp(options: CreateAppOptions = {}): Promise<Express> {
   const app = express();
-  app.use(express.json({ limit: options.jsonLimit ?? "100kb" }));
-  app.use(express.urlencoded({ extended: true }));
   app.use(requestIdMiddleware());
 
   if (options.corsOrigins) {
     app.use(corsMiddleware(options.corsOrigins));
   }
+
+  app.use(express.json({ limit: options.jsonLimit ?? "100kb", verify: captureRawBody }));
+  app.use(express.urlencoded({ extended: true, verify: captureRawBody }));
 
   if (options.health !== false) {
     app.use(makeHealthRouter(options.health ?? {}));

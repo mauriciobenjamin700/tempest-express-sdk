@@ -118,19 +118,35 @@ export class TOTPHelper {
   /**
    * Verify a code against the secret for the current time window.
    *
+   * The same code keeps verifying until its window closes. Where a code must work
+   * once, as RFC 6238 asks of a login, use {@link TOTPHelper.matchStep} and refuse a
+   * step already used, or `MfaService`, which does.
+   *
    * @param secret - The base32 secret.
    * @param code - The submitted code.
    * @param window - Tolerance in steps (±). Default 1 (previous/current/next).
    * @returns `true` when the code matches within the window.
    */
   verify(secret: string, code: string, window = 1): boolean {
+    return this.matchStep(secret, code, window) !== null;
+  }
+
+  /**
+   * Find the time step a code belongs to.
+   *
+   * @param secret - The base32 secret.
+   * @param code - The submitted code.
+   * @param window - Tolerance in steps (±). Default 1 (previous/current/next).
+   * @returns The step number, or `null` when the code does not match.
+   */
+  matchStep(secret: string, code: string, window = 1): number | null {
     const cleaned = code.trim().replace(/[\s-]/g, "");
-    if (!/^\d+$/.test(cleaned) || cleaned.length !== this.digits) return false;
+    if (!/^\d+$/.test(cleaned) || cleaned.length !== this.digits) return null;
     const key = base32Decode(secret);
     const counter = Math.floor(Date.now() / 1000 / this.step);
-    for (let offset = -window; offset <= window; offset++) {
-      if (hotp(key, counter + offset, this.digits) === cleaned) return true;
+    for (let step = counter - window; step <= counter + window; step += 1) {
+      if (hotp(key, step, this.digits) === cleaned) return step;
     }
-    return false;
+    return null;
   }
 }

@@ -17,7 +17,10 @@ export interface WhatsAppWebhookOptions {
   onMessage: InboundHandler;
   /** Route path. Default `/whatsapp/inbound`. */
   path?: string;
-  /** Shared secret expected in `x-api-key`. Omit to skip auth (dev only). */
+  /**
+   * Shared secret expected in `x-api-key`. Leave the option out to skip auth (dev
+   * only); an empty or `undefined` value throws.
+   */
   apiKey?: string;
 }
 
@@ -33,8 +36,15 @@ function safeEqual(a: string, b: string): boolean {
  *
  * @param options - Handler, path and optional shared secret.
  * @returns An Express router with the webhook endpoint mounted.
+ * @throws {Error} When `apiKey` is given but empty, as an unset environment variable
+ *   is: the endpoint would accept messages from anyone.
  */
 export function makeWhatsAppWebhookRouter(options: WhatsAppWebhookOptions): Router {
+  if ("apiKey" in options && !options.apiKey) {
+    throw new Error(
+      "makeWhatsAppWebhookRouter: `apiKey` is empty. Leave it out to skip auth.",
+    );
+  }
   const path = options.path ?? "/whatsapp/inbound";
   const router = createRouter();
 

@@ -69,6 +69,7 @@ export {
   type OIDCProviderOptions,
   generateOAuthState,
 } from "@/api/oauth";
+export { captureRawBody, getRawBody } from "@/api/rawBody";
 export {
   type WebhookSignatureOptions,
   WebhookSignatureVerifier,
