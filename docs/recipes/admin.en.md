@@ -199,7 +199,8 @@ const app = await createApp({
     `datetime-local` / date / time / `select` for enums / JSON textarea — with
     required-field validation and per-field errors re-rendered in the form. A
     write the **database** refuses (unique, FK, `NOT NULL`) comes back the same
-    way: `400` with the message at the top of the form, never `500`.
+    way: `400` with the message at the top of the form, never `500`. A refused
+    delete, single or in bulk, comes back as a banner on the page.
 
 !!! info "What a save writes"
     - **Only what changed.** A field that comes back the way it was rendered is
@@ -549,8 +550,8 @@ site.register(
 Clicking a tab applies `?lens=<slug>`. A lens's filters are **ANDed** with
 whatever the operator typed, so search and filters keep working on top of it;
 the lens ordering holds until the operator clicks a column header. The **All**
-tab returns to the unfiltered list, and `lens` travels through the pagination,
-sorting and export links.
+tab returns to the list without a preset, and `lens` travels through the search and
+filter form and the pagination, sorting and export links.
 
 ## 13. File and image uploads
 

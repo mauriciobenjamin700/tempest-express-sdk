@@ -44,6 +44,7 @@ import {
   humanizeField,
   isColumnOptional,
   isSearchableColumn,
+  isSortableColumn,
 } from "@/admin/columns";
 import { type AdminModel, NEVER_LISTED } from "@/admin/config";
 import {
@@ -58,7 +59,9 @@ import {
   foreignKeyFields,
   foreignKeyLabel,
   formatCellValue,
+  formatFieldValue,
   parseFormBody,
+  parseMoment,
 } from "@/admin/forms";
 import {
   type InlineRow,
@@ -164,6 +167,25 @@ const LOG_EXPORT_MAX = 500;
 
 /** Cap on child rows an inline block renders. */
 const INLINE_ROW_LIMIT = 50;
+
+/**
+ * Highest page number a list asks the database for. Past it the row offset stops
+ * fitting in the integer the database reads it as.
+ */
+const LAST_PAGE = 1_000_000_000;
+
+/**
+ * PostgreSQL's codes for a text that cannot be a value of the column's type: bad
+ * syntax, a number out of range, a date that is not one or does not exist, and a
+ * character the encoding does not have (a null byte).
+ */
+const UNREADABLE_VALUE_CODES: ReadonlySet<unknown> = new Set([
+  "22P02",
+  "22003",
+  "22007",
+  "22008",
+  "22021",
+]);
 
 /**
  * The part of an uploaded file's name kept in its storage key. The name comes
@@ -475,8 +497,9 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    * @returns The banners to render (empty when the request carries none).
    */
   const flashFor = (req: Request): AdminMessage[] => {
-    const fixed = FLASH_MESSAGES[queryString(req.query.ok)];
-    if (fixed !== undefined) return [fixed];
+    const outcome = queryString(req.query.ok);
+    const fixed = Object.hasOwn(FLASH_MESSAGES, outcome) ? FLASH_MESSAGES[outcome] : null;
+    if (fixed) return [fixed];
     const text = queryString(req.query.flash);
     if (text === "") return [];
     const level = queryString(req.query.level);
@@ -1273,16 +1296,14 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       }
 
       const query = await resolveListQuery(req, admin, state);
-      const result = await admin.repository(state.dbSession).paginate({
-        page: 1,
-        pageSize: exportMaxRows,
-        ...(query.orderBy === undefined ? {} : { orderBy: query.orderBy as never }),
-        ascending: query.ascending,
-        ...(query.where === undefined ? {} : { filters: query.where as never }),
-      });
-
+      const { items: rows } = await findRows(
+        admin,
+        state.dbSession,
+        query,
+        1,
+        exportMaxRows,
+      );
       const columns = admin.listDisplayNames();
-      const rows = result.items as Record<string, unknown>[];
       const payload = format === "csv" ? toCsv(columns, rows) : toJson(columns, rows);
       res
         .status(200)
@@ -1367,18 +1388,21 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return;
       }
 
-      if (action === "delete") {
-        const removed = await repository.delete(scope);
-        back(`Deleted ${removed} record${removed === 1 ? "" : "s"}.`, "success");
-        return;
+      try {
+        if (action === "delete") {
+          const removed = await repository.delete(scope);
+          back(`Deleted ${removed} record${removed === 1 ? "" : "s"}.`, "success");
+          return;
+        }
+        const active = action === "activate";
+        const changed = await repository.update(scope, { isActive: active } as never);
+        back(
+          `${active ? "Activated" : "Deactivated"} ${changed} record${changed === 1 ? "" : "s"}.`,
+          "success",
+        );
+      } catch (error) {
+        back(summarizeWriteFailure(admin, error), "error");
       }
-
-      const active = action === "activate";
-      const changed = await repository.update(scope, { isActive: active } as never);
-      back(
-        `${active ? "Activated" : "Deactivated"} ${changed} record${changed === 1 ? "" : "s"}.`,
-        "success",
-      );
     }),
   );
 
@@ -1827,9 +1851,21 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return;
       }
       if (!checkCsrf(req, res, state)) return;
-      await admin
-        .repository(state.dbSession)
-        .delete({ [admin.identityField]: String(req.params.identity) } as never);
+      const identity = String(req.params.identity);
+      try {
+        await unlessUnreadable(
+          admin
+            .repository(state.dbSession)
+            .delete({ [admin.identityField]: identity } as never),
+          0,
+        );
+      } catch (error) {
+        const flash = summarizeWriteFailure(admin, error);
+        res.redirect(
+          `${rowUrl(admin, identity)}?${buildQuery({ flash, level: "error" })}`,
+        );
+        return;
+      }
       res.redirect(`${prefix}/m/${admin.slug()}?ok=deleted`);
     }),
   );
@@ -2070,6 +2106,42 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
   }
 
   /**
+   * Fetch one page of the rows a list or an export selects.
+   *
+   * @param admin - The model configuration.
+   * @param dbSession - The request's DB session.
+   * @param query - The resolved search, filters and ordering.
+   * @param page - The page number, 1-based.
+   * @param pageSize - Rows per page.
+   * @returns The rows and the totals; none when a filter holds a value its column
+   *   cannot.
+   */
+  async function findRows(
+    admin: AdminModel,
+    dbSession: AsyncSession,
+    query: ResolvedListQuery,
+    page: number,
+    pageSize: number,
+  ): Promise<{
+    items: Record<string, unknown>[];
+    total: number;
+    page: number;
+    pages: number;
+  }> {
+    const { items, ...totals } = await unlessUnreadable(
+      admin.repository(dbSession).paginate({
+        page,
+        pageSize,
+        ...(query.orderBy === undefined ? {} : { orderBy: query.orderBy as never }),
+        ascending: query.ascending,
+        ...(query.where === undefined ? {} : { filters: query.where as never }),
+      }),
+      { items: [], total: 0, page: 1, pages: 1 },
+    );
+    return { ...totals, items: items as Record<string, unknown>[] };
+  }
+
+  /**
    * Look one row up by the configured identity column.
    *
    * @param admin - The model configuration.
@@ -2082,10 +2154,11 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     dbSession: AsyncSession,
     identity: string,
   ): Promise<Record<string, unknown> | null> {
-    const row = await admin
-      .repository(dbSession)
-      .first({ [admin.identityField]: identity } as never);
-    return (row as Record<string, unknown> | null) ?? null;
+    const row = await unlessUnreadable(
+      admin.repository(dbSession).first({ [admin.identityField]: identity } as never),
+      null,
+    );
+    return row as Record<string, unknown> | null;
   }
 
   /**
@@ -2291,20 +2364,17 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
   ): Promise<string> {
     const columns = adminColumns(admin.model);
     const query = await resolveListQuery(req, admin, state);
-    const page = Math.max(1, Number.parseInt(queryString(req.query.page), 10) || 1);
-
-    const result = await admin.repository(state.dbSession).paginate({
-      page,
-      pageSize: admin.pageSize,
-      ...(query.orderBy === undefined ? {} : { orderBy: query.orderBy as never }),
-      ascending: query.ascending,
-      ...(query.where === undefined ? {} : { filters: query.where as never }),
-    });
+    const page = Math.min(
+      LAST_PAGE,
+      Math.max(1, Number.parseInt(queryString(req.query.page), 10) || 1),
+    );
+    const result = await findRows(admin, state.dbSession, query, page, admin.pageSize);
 
     const displayed = admin.listDisplayNames();
     const sort: Record<string, AdminSortView> = {};
     for (const column of displayed) {
-      if (!(column in columns)) continue;
+      const definition = columns[column];
+      if (definition === undefined || !isSortableColumn(definition)) continue;
       const active = (query.sortColumn ?? admin.orderKey) === column;
       const nextAscending = active ? !query.ascending : true;
       sort[column] = {
@@ -2322,6 +2392,9 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       sort: query.sortColumn ?? undefined,
       dir: query.sortColumn === null ? undefined : query.ascending ? "asc" : "desc",
     };
+    const carried = Object.entries({ lens: query.lens, ...sortParams }).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined && entry[1] !== "",
+    );
     const pageUrl = (target: number): string =>
       `?${buildQuery({ ...query.baseQuery, ...sortParams, page: target })}`;
     const exportQuery = buildQuery({ ...query.baseQuery, ...sortParams });
@@ -2331,7 +2404,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     const view: AdminListView = {
       title: admin.verboseNamePlural(),
       columns: displayed,
-      rows: (result.items as Record<string, unknown>[]).map((row) => {
+      rows: result.items.map((row) => {
         const identity = String(row[admin.identityField]);
         return {
           identity,
@@ -2347,6 +2420,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       searchable: query.searchable.length > 0,
       searchValue: query.search,
       filters: query.filterViews,
+      carried: Object.fromEntries(carried),
       sort,
       newUrl: (await allows(state.principal, admin, AdminPermission.CREATE))
         ? `${prefix}/m/${admin.slug()}/new`
@@ -2402,7 +2476,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     const columns = adminColumns(admin.model);
     const search = queryString(req.query.q);
     const sortField = queryString(req.query.sort);
-    const sortColumn = sortField in columns ? sortField : null;
+    const sortColumn = canSortBy(admin, sortField) ? sortField : null;
     const lens = admin.getLens(queryString(req.query.lens));
 
     const conditions: (WhereInput<Record<string, unknown>> | Condition)[] = [];
@@ -2417,8 +2491,10 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       const spec = filterForColumn(column);
 
       if (spec.kind === "daterange") {
-        const from = queryString(req.query[`filter_${field}_from`]);
-        const to = queryString(req.query[`filter_${field}_to`]);
+        const first = parseMoment(queryString(req.query[`filter_${field}_from`]));
+        const last = parseMoment(queryString(req.query[`filter_${field}_to`]));
+        const from = formatFieldValue("date", first);
+        const to = formatFieldValue("date", last);
         const bounds: Record<string, unknown> = {};
         if (from !== "") bounds.gte = new Date(from);
         if (to !== "") bounds.lte = new Date(`${to}T23:59:59.999Z`);
@@ -2960,4 +3036,56 @@ function toJson(columns: string[], rows: Record<string, unknown>[]): string {
 function describeWriteFailure(admin: AdminModel, error: unknown): string {
   const detail = error instanceof Error ? error.message : String(error);
   return `The database refused this ${admin.verboseName().toLowerCase()}: ${detail}`;
+}
+
+/**
+ * Shorten a rejected write to one line, for a banner carried in a URL.
+ *
+ * @param admin - The model configuration whose write failed.
+ * @param error - The thrown value.
+ * @returns The first line of {@link describeWriteFailure}, without the statement.
+ */
+function summarizeWriteFailure(admin: AdminModel, error: unknown): string {
+  return describeWriteFailure(admin, error).split("\n")[0] as string;
+}
+
+/**
+ * Tell whether the list may be ordered by a requested column.
+ *
+ * @param admin - The model configuration.
+ * @param field - The `?sort=` value.
+ * @returns `false` for a name that is not a column, for one that has no order, and
+ *   for one the list hides — ordering by it would reveal how its values compare.
+ */
+function canSortBy(admin: AdminModel, field: string): boolean {
+  const columns = adminColumns(admin.model);
+  const column = Object.hasOwn(columns, field) ? columns[field] : undefined;
+  if (column === undefined || !isSortableColumn(column)) return false;
+  return !NEVER_LISTED.includes(field) || admin.listDisplayNames().includes(field);
+}
+
+/**
+ * Run a lookup whose value came from a URL, reading "that is not a value of this
+ * column" as "no row has it".
+ *
+ * PostgreSQL refuses to compare a `uuid` with `nope`, where SQLite just finds
+ * nothing. The page is the same in both: a wrong address is a `404` and a filter
+ * that cannot match lists no rows.
+ *
+ * @param query - The running query.
+ * @param nothing - What finding nothing looks like.
+ * @returns The query's result, or `nothing`.
+ * @throws Whatever the query threw for any other reason.
+ */
+async function unlessUnreadable<T, N>(query: Promise<T>, nothing: N): Promise<T | N> {
+  try {
+    return await query;
+  } catch (error) {
+    let cause: unknown = error;
+    while (cause instanceof Error) {
+      if (UNREADABLE_VALUE_CODES.has((cause as { code?: unknown }).code)) return nothing;
+      cause = cause.cause;
+    }
+    throw error;
+  }
 }

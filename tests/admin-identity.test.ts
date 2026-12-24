@@ -1,5 +1,13 @@
-import { AdminModel, BaseModel, Model, adminInline, column } from "@/index";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  AdminModel,
+  BaseModel,
+  BaseRepository,
+  Model,
+  adminInline,
+  column,
+} from "@/index";
+import { QueryExecutionError } from "tempest-db-js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AdminClient,
   type AdminHarness,
@@ -141,5 +149,63 @@ describe("an identity field that is not the primary key", () => {
     await panel.rows(CityModel).create({ slug: "old", countryCode: null });
     const response = await root.resubmit("/admin/m/city/old/edit", { slug: "new/1" });
     expect(response.headers.get("location")).toBe("/admin/m/city/new%2F1?ok=updated");
+  });
+});
+
+describe("a value the database cannot read as the column's type", () => {
+  /** What PostgreSQL answers to `WHERE id = 'nope'` on a uuid column. */
+  function refusal(): QueryExecutionError {
+    const cause = Object.assign(new Error('invalid input syntax for type uuid: "nope"'), {
+      code: "22P02",
+    });
+    return new QueryExecutionError(cause, "SELECT 1", []);
+  }
+
+  it("matches no row, instead of failing the page", async () => {
+    vi.spyOn(BaseRepository.prototype, "first").mockRejectedValue(refusal());
+    vi.spyOn(BaseRepository.prototype, "paginate").mockRejectedValue(refusal());
+    vi.spyOn(BaseRepository.prototype, "delete").mockRejectedValue(refusal());
+    try {
+      expect((await root.get("/admin/m/city/nope")).status).toBe(404);
+      expect((await root.get("/admin/m/city/nope/edit")).status).toBe(404);
+      const list = await root.get("/admin/m/city");
+      expect(list.status).toBe(200);
+      expect(await list.text()).toContain("0 record");
+      const exported = await root.get("/admin/m/city/export.json");
+      expect(await exported.json()).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("still reports any other failure", async () => {
+    vi.spyOn(BaseRepository.prototype, "paginate").mockRejectedValue(new Error("down"));
+    try {
+      expect((await root.get("/admin/m/city")).status).toBe(500);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe("a delete the database refuses", () => {
+  beforeEach(async () => {
+    await panel.engine.session().raw("PRAGMA foreign_keys = ON").all();
+    await panel.rows(CountryModel).create({ code: "br", name: "Brazil" });
+    await panel.rows(CityModel).create({ slug: "sp", countryCode: "br" });
+  });
+
+  it("comes back as a message on the page, not as a server error", async () => {
+    for (const [path, fields] of [
+      ["/admin/m/country/br/delete", {}],
+      ["/admin/m/country/bulk", { action: "delete", ids: "br" }],
+    ] as const) {
+      const response = await root.post(path, fields);
+      expect(response.status, path).toBe(302);
+      const page = await root.page(response.headers.get("location") as string);
+      expect(page, path).toContain("The database refused this country");
+      expect(page, path).toContain("FOREIGN KEY");
+    }
+    expect(await panel.rows(CountryModel).first({ code: "br" })).not.toBeNull();
   });
 });

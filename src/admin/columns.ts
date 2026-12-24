@@ -212,3 +212,15 @@ export function isSearchableColumn(column: Column<unknown>): boolean {
   const { kind } = column.type;
   return kind === "varchar" || kind === "text" || kind === "char";
 }
+
+/**
+ * Whether the list can be ordered by a column.
+ *
+ * PostgreSQL defines no order for `json`, so `ORDER BY` on one is an error.
+ *
+ * @param column - The column to inspect.
+ * @returns `false` for JSON columns.
+ */
+export function isSortableColumn(column: Column<unknown>): boolean {
+  return column.type.kind !== "json";
+}

@@ -200,7 +200,8 @@ const app = await createApp({
     `datetime-local` / date / time / `select` para enum / textarea JSON — com
     validação de obrigatórios e erro por campo re-renderizado no formulário.
     Escrita que o **banco** recusa (unique, FK, `NOT NULL`) volta pelo mesmo
-    caminho: `400` com a mensagem no topo do form, nunca `500`.
+    caminho: `400` com a mensagem no topo do form, nunca `500`. Uma exclusão
+    recusada, avulsa ou em massa, volta como aviso na página.
 
 !!! info "O que um save grava"
     - **Só o que mudou.** Campo que volta do jeito que foi mostrado fica fora do
@@ -548,8 +549,8 @@ site.register(
 Clicar numa aba aplica `?lens=<slug>`. Os filtros da lens são **ANDados** com o
 que o operador digitou, então busca e filtros continuam funcionando por cima
 dela; a ordenação da lens vale até o operador clicar num cabeçalho de coluna. A
-aba **All** volta para a listagem sem preset, e o `lens` viaja nos links de
-paginação, ordenação e export.
+aba **All** volta para a listagem sem preset, e o `lens` viaja no formulário de
+busca e filtros e nos links de paginação, ordenação e export.
 
 ## 13. Upload de arquivo e imagem
 
