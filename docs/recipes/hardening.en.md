@@ -46,13 +46,22 @@ import {
   rateLimitMiddleware,
 } from "tempest-express-sdk";
 
-// by API key (falls back to IP when absent)
-app.use(rateLimitMiddleware({ keyFunc: keyByHeader("x-api-key") }));
+// by API key (falls back to IP when absent or unknown)
+app.use(
+  rateLimitMiddleware({
+    keyFunc: keyByHeader("x-api-key", { verify: (key) => apiKeys.exists(key) }),
+  }),
+);
 
 // by authenticated user (JWT `sub` claim; falls back to IP for anonymous)
 const jwt = new JWTUtils(process.env.JWT_SECRET ?? "dev-secret");
 app.use(rateLimitMiddleware({ keyFunc: keyByJwtSubject(jwt) }));
 ```
+
+!!! warning "The client writes the header"
+    Without `verify`, each new value of `x-api-key` gets a new bucket, and whoever makes
+    one up per request is never limited. Leave the check out only when something before
+    the rate limit already rejects unknown keys.
 
 !!! warning "Behind a proxy, resolve the IP from a trusted header"
     The default IP is the transport peer — which becomes the **proxy** once a
@@ -63,8 +72,9 @@ app.use(rateLimitMiddleware({ keyFunc: keyByJwtSubject(jwt) }));
 ### Multi-replica: a Redis store
 
 A single Lua script prunes expired members, counts, and adds the new hit
-atomically — no race between count and add. On a backend error the request is
-allowed when `failOpen` (the default).
+atomically — no race between count and add. When Redis fails, or takes longer than
+`timeoutMs` (1000 by default), the request is allowed if `failOpen` (the default), and the
+log says so once.
 
 ```ts
 import { RedisRateLimitStore, rateLimitMiddleware } from "tempest-express-sdk";
@@ -81,6 +91,13 @@ app.use(
   }),
 );
 ```
+
+!!! tip "A Redis outage without the wait"
+    While disconnected, node-redis **queues** commands until it reconnects, so each
+    request waits the whole `timeoutMs`. With
+    `createClient({ url, disableOfflineQueue: true })` the command fails at once.
+    `RedisIdempotencyStore` and `RedisSessionStore` have a `timeoutMs` too (5000 by
+    default), but they answer with an error instead of letting the request through.
 
 ---
 

@@ -18,6 +18,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { sendError } from "@/api/errors";
 import { getRawBody } from "@/api/rawBody";
 import { JSONLogger } from "@/core";
+import { withDeadline } from "@/utils/deadline";
 import { MapSweeper } from "@/utils/sweep";
 import type { Request, RequestHandler, Response } from "express";
 
@@ -164,12 +165,25 @@ export interface IdempotencyRedisLike {
 /** {@link IdempotencyStore} backed by an async Redis client (multi-replica). */
 export class RedisIdempotencyStore implements IdempotencyStore {
   private readonly prefix: string;
+  private readonly timeoutMs: number;
 
+  /**
+   * @param client - A connected node-redis (or compatible) client.
+   * @param options - Key prefix (default `idem:`) and how long to wait for Redis
+   *   (`timeoutMs`, default 5000). Past it the request fails: running it without knowing
+   *   whether it already ran is what the key is there to prevent.
+   */
   constructor(
     private readonly client: IdempotencyRedisLike,
-    options: { prefix?: string } = {},
+    options: { prefix?: string; timeoutMs?: number } = {},
   ) {
     this.prefix = options.prefix ?? "idem:";
+    this.timeoutMs = options.timeoutMs ?? 5000;
+  }
+
+  /** Wait for a command within the time limit. */
+  private async run<T>(command: Promise<T>): Promise<T> {
+    return await withDeadline(command, this.timeoutMs);
   }
 
   /** Where the reservation of `key` lives, apart from its response. */
@@ -178,26 +192,25 @@ export class RedisIdempotencyStore implements IdempotencyStore {
   }
 
   async get(key: string): Promise<CachedResponse | null> {
-    const raw = await this.client.get(this.prefix + key);
+    const raw = await this.run(this.client.get(this.prefix + key));
     return raw === null ? null : (JSON.parse(raw) as CachedResponse);
   }
 
   async set(key: string, response: CachedResponse, ttlSeconds: number): Promise<void> {
-    await this.client.set(this.prefix + key, JSON.stringify(response), {
-      EX: ttlSeconds,
-    });
+    const value = JSON.stringify(response);
+    await this.run(this.client.set(this.prefix + key, value, { EX: ttlSeconds }));
   }
 
   async reserve(key: string, token: string, ttlSeconds: number): Promise<boolean> {
     const options = { EX: ttlSeconds, NX: true } as const;
-    return (await this.client.set(this.lockKey(key), token, options)) !== null;
+    const claimed = await this.run(this.client.set(this.lockKey(key), token, options));
+    return claimed !== null;
   }
 
   async release(key: string, token: string): Promise<void> {
     const lockKey = this.lockKey(key);
-    if ((await this.client.get(lockKey)) !== token) return;
-    if (this.client.del) await this.client.del(lockKey);
-    else await this.client.set(lockKey, "", { EX: 1 });
+    if ((await this.run(this.client.get(lockKey))) !== token) return;
+    await this.run(this.client.del?.(lockKey) ?? this.client.set(lockKey, "", { EX: 1 }));
   }
 }
 

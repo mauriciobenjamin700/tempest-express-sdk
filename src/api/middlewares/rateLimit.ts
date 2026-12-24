@@ -15,9 +15,14 @@
 
 import { randomUUID } from "node:crypto";
 import { sendError } from "@/api/errors";
+import { JSONLogger } from "@/core";
 import { type ClientIpOptions, getClientIp } from "@/utils/clientIp";
+import { withDeadline } from "@/utils/deadline";
 import { isAccessToken } from "@/utils/jwt";
+import { MapSweeper } from "@/utils/sweep";
 import type { Request, RequestHandler } from "express";
+
+const logger = new JSONLogger("tempest_express_sdk.api.rateLimit");
 
 /** Outcome of a single rate-limit check. */
 export interface RateLimitResult {
@@ -42,14 +47,25 @@ export interface RateLimitStore {
   hit(key: string, maxRequests: number, windowSeconds: number): Promise<RateLimitResult>;
 }
 
+/** The hits of one key, and when the last of them leaves the window. */
+interface Bucket {
+  hits: number[];
+  expiresAt: number;
+}
+
 /**
  * In-process sliding-window store backed by per-key timestamp logs.
  *
  * State lives in this worker's memory only — correct for a single process. For
- * multi-replica deployments use {@link RedisRateLimitStore}.
+ * multi-replica deployments use {@link RedisRateLimitStore}. Keys whose window passed
+ * are dropped as new hits arrive, so clients that never return do not add up.
  */
 export class MemoryRateLimitStore implements RateLimitStore {
-  private readonly buckets = new Map<string, number[]>();
+  private readonly buckets = new Map<string, Bucket>();
+  private readonly sweeper = new MapSweeper(
+    this.buckets,
+    (bucket: Bucket, now) => bucket.expiresAt < now,
+  );
 
   async hit(
     key: string,
@@ -58,26 +74,17 @@ export class MemoryRateLimitStore implements RateLimitStore {
   ): Promise<RateLimitResult> {
     const now = Date.now();
     const windowMs = windowSeconds * 1000;
-    const cutoff = now - windowMs;
-    const bucket = this.buckets.get(key) ?? [];
-    // Prune timestamps older than the window.
-    let start = 0;
-    while (start < bucket.length) {
-      const ts = bucket[start];
-      if (ts === undefined || ts >= cutoff) break;
-      start += 1;
-    }
-    const live = start > 0 ? bucket.slice(start) : bucket;
+    this.sweeper.sweep(now);
+    const hits = (this.buckets.get(key)?.hits ?? []).filter((at) => at >= now - windowMs);
 
-    if (live.length >= maxRequests) {
-      this.buckets.set(key, live);
-      const oldest = live[0] ?? now;
+    if (hits.length >= maxRequests) {
+      const oldest = hits[0] ?? now;
       const retryAfter = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
       return { allowed: false, remaining: 0, retryAfter };
     }
-    live.push(now);
-    this.buckets.set(key, live);
-    return { allowed: true, remaining: maxRequests - live.length, retryAfter: 0 };
+    hits.push(now);
+    this.buckets.set(key, { hits, expiresAt: now + windowMs });
+    return { allowed: true, remaining: maxRequests - hits.length, retryAfter: 0 };
   }
 }
 
@@ -116,23 +123,29 @@ return {0, 0, retry}
 /**
  * Distributed sliding-window store backed by a Redis sorted set. A single Lua
  * script prunes expired members, counts survivors and conditionally adds the
- * new hit, so the check is atomic across replicas. On a backend error the
- * request is allowed when `failOpen` (the default).
+ * new hit, so the check is atomic across replicas. When Redis fails, or takes longer
+ * than `timeoutMs`, the request is allowed when `failOpen` (the default); the first
+ * request of an outage logs a warning.
  */
 export class RedisRateLimitStore implements RateLimitStore {
   private readonly namespace: string;
   private readonly failOpen: boolean;
+  private readonly timeoutMs: number;
+  private down = false;
 
   /**
    * @param redis - Async Redis client exposing `eval({ keys, arguments })`.
-   * @param options - Key namespace and fail-open behavior.
+   * @param options - Key namespace, fail-open behavior and how long to wait for Redis
+   *   (`timeoutMs`, default 1000). A disconnected client queues commands instead of
+   *   failing them, so without the wait being bounded `failOpen` would never apply.
    */
   constructor(
     private readonly redis: RateLimitRedisLike,
-    options: { namespace?: string; failOpen?: boolean } = {},
+    options: { namespace?: string; failOpen?: boolean; timeoutMs?: number } = {},
   ) {
     this.namespace = options.namespace ?? "ratelimit";
     this.failOpen = options.failOpen ?? true;
+    this.timeoutMs = options.timeoutMs ?? 1000;
   }
 
   async hit(
@@ -144,11 +157,13 @@ export class RedisRateLimitStore implements RateLimitStore {
     const windowMs = Math.round(windowSeconds * 1000);
     const member = randomUUID();
     try {
-      const raw = (await this.redis.eval(SLIDING_WINDOW_LUA, {
+      const evaluated = this.redis.eval(SLIDING_WINDOW_LUA, {
         keys: [`${this.namespace}:${key}`],
         arguments: [String(nowMs), String(windowMs), String(maxRequests), member],
-      })) as [number, number, number];
-      const [allowedFlag, remaining, retryMs] = raw;
+      });
+      const raw = await withDeadline(evaluated, this.timeoutMs);
+      this.down = false;
+      const [allowedFlag, remaining, retryMs] = raw as [number, number, number];
       const allowed = Boolean(allowedFlag);
       return {
         allowed,
@@ -157,6 +172,12 @@ export class RedisRateLimitStore implements RateLimitStore {
       };
     } catch (error) {
       if (this.failOpen) {
+        if (!this.down) {
+          logger.warning("Rate limit not enforced: Redis is failing", {
+            error: String(error),
+          });
+        }
+        this.down = true;
         return { allowed: true, remaining: maxRequests - 1, retryAfter: 0 };
       }
       throw error;
@@ -191,21 +212,45 @@ export function keyByIp(options: ClientIpOptions = {}): RateLimitKeyFunc {
   return (req) => `ip:${getClientIp(req, options)}`;
 }
 
+/** Options for {@link keyByHeader}. */
+export interface HeaderKeyOptions {
+  /** Prefix of the bucket key. Default `"key"`. */
+  scope?: string;
+  /** Count callers without the header per IP (default), or all in one bucket. */
+  fallbackToIp?: boolean;
+  /** Single edge-set header to resolve the client IP from. */
+  trustedIpHeader?: string;
+  /**
+   * Whether the value is one you issued. A value that is not counts as no value.
+   *
+   * Without this check a client that sends a new value each time is never limited, so
+   * leave it out only when something before the rate limit already rejects unknown
+   * values.
+   */
+  verify?: (value: string, req: Request) => boolean | Promise<boolean>;
+}
+
 /**
  * Build a key function that buckets by a request header value (e.g. an API
  * key), falling back to the client IP for anonymous callers.
+ *
+ * The client writes the header: give `verify`, or mount the rate limit after whatever
+ * authenticates the key.
  */
 export function keyByHeader(
   headerName: string,
-  options: { scope?: string; fallbackToIp?: boolean; trustedIpHeader?: string } = {},
+  options: HeaderKeyOptions = {},
 ): RateLimitKeyFunc {
-  const scope = options.scope ?? "key";
-  const fallbackToIp = options.fallbackToIp ?? true;
-  return (req) => {
-    const value = req.header(headerName);
-    if (value) return `${scope}:${value.trim()}`;
+  const { scope = "key", fallbackToIp = true, verify } = options;
+  const bucketOf = (req: Request, value: string | undefined): string => {
+    if (value) return `${scope}:${value}`;
     if (fallbackToIp) return `ip:${getClientIp(req, ipOpts(options.trustedIpHeader))}`;
     return `${scope}:anonymous`;
+  };
+  return async (req) => {
+    const value = req.header(headerName)?.trim();
+    const known = value && (verify === undefined || (await verify(value, req)));
+    return bucketOf(req, known ? value : undefined);
   };
 }
 

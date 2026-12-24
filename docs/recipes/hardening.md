@@ -48,13 +48,22 @@ import {
   rateLimitMiddleware,
 } from "tempest-express-sdk";
 
-// por API key (cai para IP se ausente)
-app.use(rateLimitMiddleware({ keyFunc: keyByHeader("x-api-key") }));
+// por API key (cai para IP se ausente ou desconhecida)
+app.use(
+  rateLimitMiddleware({
+    keyFunc: keyByHeader("x-api-key", { verify: (key) => apiKeys.exists(key) }),
+  }),
+);
 
 // por usuário autenticado (claim `sub` do JWT; cai para IP se anônimo)
 const jwt = new JWTUtils(process.env.JWT_SECRET ?? "dev-secret");
 app.use(rateLimitMiddleware({ keyFunc: keyByJwtSubject(jwt) }));
 ```
+
+!!! warning "Quem escreve o header é o cliente"
+    Sem `verify`, cada valor novo de `x-api-key` ganha um bucket novo, e quem inventa um
+    por request nunca é limitado. Só dispense a checagem quando algo antes do rate limit
+    já recusa chave desconhecida.
 
 !!! warning "Atrás de um proxy, resolva o IP de um header confiável"
     O IP padrão é o peer de transporte — que vira o **proxy** quando há um
@@ -65,8 +74,9 @@ app.use(rateLimitMiddleware({ keyFunc: keyByJwtSubject(jwt) }));
 ### Multi-réplica: store no Redis
 
 Um único script Lua poda membros expirados, conta e adiciona o novo hit
-atomicamente — sem corrida entre contar e adicionar. Em erro do backend, o
-request é liberado quando `failOpen` (o padrão).
+atomicamente — sem corrida entre contar e adicionar. Quando o Redis falha, ou passa de
+`timeoutMs` (1000 por padrão), o request é liberado se `failOpen` (o padrão), e o log
+avisa uma vez.
 
 ```ts
 import { RedisRateLimitStore, rateLimitMiddleware } from "tempest-express-sdk";
@@ -83,6 +93,13 @@ app.use(
   }),
 );
 ```
+
+!!! tip "Redis fora do ar sem pagar a espera"
+    Desconectado, o node-redis **enfileira** os comandos até reconectar, então cada
+    request espera o `timeoutMs` inteiro. Com
+    `createClient({ url, disableOfflineQueue: true })` o comando falha na hora. O
+    `RedisIdempotencyStore` e o `RedisSessionStore` também têm `timeoutMs` (5000 por
+    padrão), mas respondem com erro em vez de liberar.
 
 ---
 
