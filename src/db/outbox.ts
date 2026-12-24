@@ -7,6 +7,7 @@
  * them with at-least-once delivery, retrying failures with a backoff.
  */
 
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { JSONLogger } from "@/core";
 import { BaseModel } from "@/db/model";
@@ -44,6 +45,72 @@ export abstract class BaseOutboxModel extends BaseModel {
   sentAt = column.datetime();
   /** The last delivery error message, or `null`. */
   lastError = column.text();
+}
+
+/** The time and the position in it of the last id made by {@link timeOrderedUuid}. */
+const lastId = { ms: 0, position: 0 };
+
+/** Ids that fit in one millisecond: the 12 bits a UUID v7 has after its version. */
+const IDS_PER_MS = 0x1000;
+
+/**
+ * Make a UUID v7 greater than every other this process has made, even in the same
+ * millisecond or after the clock went back.
+ */
+function timeOrderedUuid(): string {
+  const now = Date.now();
+  if (now > lastId.ms) {
+    lastId.ms = now;
+    lastId.position = 0;
+  } else {
+    lastId.position += 1;
+    if (lastId.position === IDS_PER_MS) {
+      lastId.ms += 1;
+      lastId.position = 0;
+    }
+  }
+  const time = lastId.ms.toString(16).padStart(12, "0");
+  const position = lastId.position.toString(16).padStart(3, "0");
+  const random = randomUUID().slice(19);
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${position}-${random}`;
+}
+
+/** A row for a {@link BaseOutboxModel} table, as {@link outboxEvent} makes it. */
+export interface OutboxEvent {
+  /** Greater than the id of the events this process made before. */
+  id: string;
+  /** Destination topic / routing key. */
+  topic: string;
+  /** The event body. */
+  payload: Record<string, unknown>;
+  /** Not sent yet. */
+  sentAt: null;
+  /** No failure yet. */
+  lastError: null;
+}
+
+/**
+ * Make the row of an event, to insert in the transaction of the change it describes.
+ *
+ * PostgreSQL gives every row of a transaction the same `createdAt`, the moment the
+ * transaction began, and the {@link OutboxRelay} then follows the ids. The ones the
+ * database generates are random. These grow, so the events of a transaction are published
+ * in the order they were made.
+ *
+ * @param topic - Destination topic / routing key.
+ * @param payload - The event body.
+ * @returns The row for `create` or `createMany` of the outbox repository.
+ *
+ * @example
+ * ```ts
+ * await outbox.create(outboxEvent("order.created", { id: order.id }));
+ * ```
+ */
+export function outboxEvent(
+  topic: string,
+  payload: Record<string, unknown>,
+): OutboxEvent {
+  return { id: timeOrderedUuid(), topic, payload, sentAt: null, lastError: null };
 }
 
 /** Publishes one event to the broker; throws to signal a delivery failure. */
@@ -111,6 +178,9 @@ export class OutboxRelay<C extends ModelClass> {
 
   /**
    * Deliver one batch of due pending events, oldest first.
+   *
+   * Events with the same `createdAt` follow their ids: see {@link outboxEvent}. One that
+   * failed is delivered later, after the ones that came behind it.
    *
    * @param now - The current time (injectable for tests). Defaults to `new Date()`.
    * @returns The number of events successfully delivered.

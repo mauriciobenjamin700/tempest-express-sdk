@@ -36,9 +36,11 @@ export { TenantScopedRepository } from "@/db/tenant";
 export {
   BaseOutboxModel,
   OutboxRelay,
+  type OutboxEvent,
   type OutboxPublisher,
   type OutboxRelayOptions,
   OutboxStatus,
+  outboxEvent,
 } from "@/db/outbox";
 export { type SlowQueryOptions, wrapWithSlowQueryLog } from "@/db/slowQuery";
 export { type BackupOptions, backupDatabase } from "@/db/backup";
