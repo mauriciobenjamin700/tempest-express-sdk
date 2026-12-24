@@ -215,8 +215,10 @@ const app = await createApp({
       pedido de novo.
     - Colunas **JSON e array** são editadas como texto JSON, e as **binárias**
       como base64. Uma string JSON mantém as aspas: `"texto"`.
-    - **A chave primária** é digitada no formulário de criação quando o banco não
-      a numera, e não é campo na edição.
+    - **A chave primária**, seja qual for o nome dela, é digitada no formulário de
+      criação quando o banco não a numera, e não é campo na edição. Com um
+      `identityField` diferente de `id`, o valor vai codificado na URL, então a
+      chave pode ter `/`, `?` ou `#`.
 
 ## 4. Segundo fator (opcional)
 

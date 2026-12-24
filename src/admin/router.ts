@@ -592,6 +592,19 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
   };
 
   /**
+   * Build the address of a row's detail page.
+   *
+   * The identity is encoded: a key may hold `/`, `?` or `#`, and left as they are
+   * they would point the link somewhere else.
+   *
+   * @param admin - The model configuration.
+   * @param identity - The value of its identity column.
+   * @returns The path, which the edit, delete and inline paths extend.
+   */
+  const rowUrl = (admin: AdminModel, identity: unknown): string =>
+    `${prefix}/m/${admin.slug()}/${encodeURIComponent(String(identity))}`;
+
+  /**
    * Find the configuration of a table another model points at, as this operator
    * may use it.
    *
@@ -1046,7 +1059,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
               startedAt: formatCellValue(row.startedAt),
               finishedAt: formatCellValue(row.finishedAt),
               attempts: formatCellValue(row.attempts),
-              url: `${prefix}/tasks/${String(row.id)}`,
+              url: `${prefix}/tasks/${encodeURIComponent(String(row.id))}`,
             })),
             total: result.total,
             page: result.page,
@@ -1104,7 +1117,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
               backUrl: `${prefix}/tasks`,
               cancelUrl: TERMINAL_JOB_STATUSES.includes(status)
                 ? null
-                : `${prefix}/tasks/${String(row.id)}/cancel`,
+                : `${prefix}/tasks/${encodeURIComponent(String(row.id))}/cancel`,
             }),
           );
         }),
@@ -1120,7 +1133,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           const id = String(req.params.id);
           const cancelled = await jobs(state.dbSession).cancel(id);
           res.redirect(
-            `${prefix}/tasks/${id}?${buildQuery({
+            `${prefix}/tasks/${encodeURIComponent(id)}?${buildQuery({
               flash: cancelled
                 ? "The run was asked to stop."
                 : "That run had already finished.",
@@ -1560,8 +1573,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
             autocompleteUrls: autocompleteUrlsFor(admin, state),
             autocompleteLabels: await autocompleteLabelsFor(admin, row, state),
           }),
-          actionUrl: `${prefix}/m/${admin.slug()}/${identity}/edit`,
-          backUrl: `${prefix}/m/${admin.slug()}/${identity}`,
+          actionUrl: `${rowUrl(admin, identity)}/edit`,
+          backUrl: rowUrl(admin, identity),
           error: null,
         }),
       );
@@ -1620,8 +1633,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
               autocompleteUrls: autocompleteUrlsFor(admin, state),
               autocompleteLabels: autocompleteLabels,
             }),
-            actionUrl: `${prefix}/m/${admin.slug()}/${identity}/edit`,
-            backUrl: `${prefix}/m/${admin.slug()}/${identity}`,
+            actionUrl: `${rowUrl(admin, identity)}/edit`,
+            backUrl: rowUrl(admin, identity),
             error,
           }),
           status,
@@ -1639,7 +1652,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       const uploads = await storeUploads(admin, submission.files, "edit");
       const data = { ...parsed.data, ...uploads.keys };
       if (Object.keys(data).length === 0) {
-        res.redirect(`${prefix}/m/${admin.slug()}/${identity}?ok=updated`);
+        res.redirect(`${rowUrl(admin, identity)}?ok=updated`);
         return;
       }
       stampActor(admin, data, backend.principalId(state.principal as never), false);
@@ -1657,7 +1670,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         rerender(describeWriteFailure(admin, error), 400);
         return;
       }
-      res.redirect(`${prefix}/m/${admin.slug()}/${identity}?ok=updated`);
+      const saved: Record<string, unknown> = { ...row, ...data };
+      res.redirect(`${rowUrl(admin, saved[admin.identityField])}?ok=updated`);
     }),
   );
 
@@ -1797,7 +1811,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return;
       }
 
-      res.redirect(`${prefix}/m/${admin.slug()}/${identity}?ok=updated`);
+      res.redirect(`${rowUrl(admin, identity)}?ok=updated`);
     }),
   );
 
@@ -1850,7 +1864,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     rejected: RejectedFormset | null = null,
   ): Promise<AdminDetailView> {
     const identity = String(row[admin.identityField]);
-    const url = `${prefix}/m/${admin.slug()}/${identity}`;
+    const url = rowUrl(admin, identity);
     return {
       title: admin.verboseName(),
       identity,
@@ -1945,7 +1959,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
             url:
               childAdmin === null
                 ? null
-                : `${prefix}/m/${childAdmin.slug()}/${String(child[childAdmin.identityField])}`,
+                : rowUrl(childAdmin, child[childAdmin.identityField]),
           })),
           newRow: null,
           truncated,
@@ -2322,7 +2336,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return {
           identity,
           cells: displayed.map((column) => formatCellValue(row[column])),
-          url: `${prefix}/m/${admin.slug()}/${identity}`,
+          url: rowUrl(admin, identity),
         };
       }),
       total: result.total,

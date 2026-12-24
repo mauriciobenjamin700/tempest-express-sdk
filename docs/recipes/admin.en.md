@@ -215,8 +215,10 @@ const app = await createApp({
       asked for again.
     - **JSON and array** columns are edited as JSON text, and **binary** ones as
       base64. A JSON string keeps its quotes: `"text"`.
-    - **The primary key** is typed in the create form when the database does not
-      number it, and is not a field when editing.
+    - **The primary key**, whatever it is called, is typed in the create form when
+      the database does not number it, and is not a field when editing. With an
+      `identityField` other than `id`, the value goes into the URL encoded, so a key
+      may hold `/`, `?` or `#`.
 
 ## 4. Second factor (optional)
 
