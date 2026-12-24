@@ -15,7 +15,13 @@
 
 import type { IncomingMessage, Server } from "node:http";
 import { JSONLogger } from "@/core";
-import type { WebSocketConnection, WebSocketHub } from "@/websockets/hub";
+import {
+  ANONYMOUS_USER,
+  TOO_MANY_CONNECTIONS,
+  TOO_MANY_CONNECTIONS_REASON,
+  type WebSocketConnection,
+  type WebSocketHub,
+} from "@/websockets/hub";
 
 /** Handshake info passed to the authenticator. */
 export interface HandshakeInfo {
@@ -37,6 +43,12 @@ export interface AttachWebSocketOptions {
   authenticate?: (info: HandshakeInfo) => Promise<string | null> | string | null;
   /** Heartbeat interval in seconds (`0` disables). Default 30. */
   heartbeatSeconds?: number;
+  /**
+   * How long, in seconds, a ping waits for its pong before the connection is dropped with
+   * 4408. It may be longer than the interval: the pings go on meanwhile, and the oldest
+   * one without an answer is what counts. Default: `heartbeatSeconds`.
+   */
+  heartbeatTimeoutSeconds?: number;
   /**
    * Largest message accepted, in bytes; a bigger one closes the connection with 1009.
    * Default 64 KiB, the default of `WS_MAX_MESSAGE_BYTES`.
@@ -63,6 +75,12 @@ const MAX_PENDING_SIZE_FACTOR = 4;
 
 const POLICY_VIOLATION = 1008;
 
+/**
+ * Close code of a peer that did not answer the heartbeat, as in `tempest-fastapi-sdk`.
+ * `tempest-react-sdk` takes it for a broken link, and reconnects.
+ */
+const HEARTBEAT_TIMEOUT = 4408;
+
 const logger = new JSONLogger("tempest_express_sdk.websockets");
 
 /** Read a `token` query param from a handshake URL, or `null`. */
@@ -77,6 +95,7 @@ interface ServeOptions {
   authenticate: NonNullable<AttachWebSocketOptions["authenticate"]>;
   onMessage: AttachWebSocketOptions["onMessage"];
   heartbeatMs: number;
+  heartbeatTimeoutMs: number;
   maxMessageBytes: number;
 }
 
@@ -98,14 +117,14 @@ function serveSocket(
   request: IncomingMessage,
   options: ServeOptions,
 ): void {
-  const { hub, onMessage, heartbeatMs, maxMessageBytes } = options;
+  const { hub, onMessage, heartbeatMs, heartbeatTimeoutMs, maxMessageBytes } = options;
   let state: ConnectionState = {
     phase: "authenticating",
     pending: [],
     pendingBytes: 0,
   };
   let heartbeat: ReturnType<typeof setInterval> | undefined;
-  let alive = true;
+  let pongDeadline: ReturnType<typeof setTimeout> | undefined;
 
   const dispatch = async (
     connection: WebSocketConnection,
@@ -121,19 +140,21 @@ function serveSocket(
     }
   };
 
-  const refuse = (): void => {
+  const refuse = (code: number = POLICY_VIOLATION, reason?: string): void => {
     state = { phase: "ended" };
-    socket.close(POLICY_VIOLATION);
+    socket.close(code, reason);
   };
 
   socket.on("error", (error: Error) => {
     logger.info("WebSocket closed on a protocol or network error", { error });
   });
   socket.on("pong", () => {
-    alive = true;
+    clearTimeout(pongDeadline);
+    pongDeadline = undefined;
   });
   socket.on("close", () => {
     clearInterval(heartbeat);
+    clearTimeout(pongDeadline);
     if (state.phase === "open") hub.unregister(state.connection.id);
     state = { phase: "ended" };
   });
@@ -159,13 +180,12 @@ function serveSocket(
     const connection = hub.register(userId, socket);
     state = { phase: "open", connection };
     if (heartbeatMs > 0) {
+      const drop = (): void => {
+        hub.unregister(connection.id, HEARTBEAT_TIMEOUT);
+        socket.terminate();
+      };
       heartbeat = setInterval(() => {
-        if (!alive) {
-          hub.unregister(connection.id);
-          socket.terminate();
-          return;
-        }
-        alive = false;
+        pongDeadline ??= setTimeout(drop, heartbeatTimeoutMs);
         socket.ping();
       }, heartbeatMs);
     }
@@ -185,7 +205,9 @@ function serveSocket(
     }
     if (state.phase !== "authenticating") return;
     if (typeof userId !== "string") refuse();
-    else open(userId, state.pending);
+    else if (!hub.hasRoomFor(userId)) {
+      refuse(TOO_MANY_CONNECTIONS, TOO_MANY_CONNECTIONS_REASON);
+    } else open(userId, state.pending);
   };
 
   void admit();
@@ -216,11 +238,13 @@ export async function attachWebSocketHub(
   }
 
   const maxMessageBytes = options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES;
+  const heartbeatSeconds = options.heartbeatSeconds ?? 30;
   const serveOptions: ServeOptions = {
     hub,
-    authenticate: options.authenticate ?? (() => "anonymous"),
+    authenticate: options.authenticate ?? (() => ANONYMOUS_USER),
     onMessage: options.onMessage,
-    heartbeatMs: (options.heartbeatSeconds ?? 30) * 1000,
+    heartbeatMs: heartbeatSeconds * 1000,
+    heartbeatTimeoutMs: (options.heartbeatTimeoutSeconds ?? heartbeatSeconds) * 1000,
     maxMessageBytes,
   };
   const wss = new ws.WebSocketServer({

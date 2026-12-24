@@ -51,17 +51,43 @@ aquela conexão.
 | Uma mensagem maior que `maxMessageBytes` (64 KiB por padrão) | Fechada com `1009`. |
 | `onMessage` lança ou rejeita | Vai para o log; a conexão continua aberta. |
 | O cliente para de ler e deixa mais de `maxBufferedBytes` (4 MiB por padrão) sem ler | A conexão é derrubada. |
+| Um usuário abre mais de `maxPerUser` (5 por padrão) conexões | A mais antiga é fechada com `4429`. |
+| O cliente não responde ao heartbeat a tempo | Fechada com `4408`. |
 
-Os dois limites são opções:
+Cada limite é uma opção, e o `webSocketSettingsShape` lê os valores do ambiente:
 
 ```ts
-const hub = new WebSocketHub({ maxPerUser: 5, maxBufferedBytes: 1024 * 1024 });
+const hub = new WebSocketHub({
+  maxPerUser: settings.WS_MAX_CONNECTIONS_PER_USER,
+  maxBufferedBytes: 1024 * 1024,
+});
 
 await attachWebSocketHub(server, hub, {
   maxMessageBytes: settings.WS_MAX_MESSAGE_BYTES,
   heartbeatSeconds: settings.WS_HEARTBEAT_SECONDS, // 0 desliga
+  heartbeatTimeoutSeconds: settings.WS_HEARTBEAT_TIMEOUT_SECONDS,
 });
 ```
+
+A cada `heartbeatSeconds` o servidor envia um ping, e `heartbeatTimeoutSeconds` é quanto ele
+espera pela resposta. Os navegadores respondem sozinhos. Se você não definir, o servidor
+espera até o próximo ping.
+
+### Quem sai quando o usuário está no limite
+
+Por padrão a conexão nova entra e a **mais antiga** sai. Para manter as que estão abertas e
+recusar a nova, também com `4429`:
+
+```ts
+const hub = new WebSocketHub({ maxPerUser: 3, whenFull: "refuse" });
+```
+
+!!! tip "Prefira o padrão quando o usuário está no celular"
+    Quando a rede cai, a conexão antiga ainda conta até o heartbeat perceber. Com
+    `"refuse"`, o usuário fica de fora até lá.
+
+O limite é por **usuário**. Sem `authenticate`, todo visitante é `"anonymous"`, e para eles
+não há limite.
 
 ## SSE
 

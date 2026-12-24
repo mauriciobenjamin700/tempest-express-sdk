@@ -102,7 +102,7 @@ Os fragmentos disponíveis:
 | `uploadSettingsShape` | `UPLOAD_*` | Storage local de uploads. |
 | `minioSettingsShape` | `MINIO_*` | Object storage MinIO/S3. |
 | `webPushSettingsShape` | `VAPID_*`, `WEBPUSH_*` | Web Push. |
-| `webSocketSettingsShape` | `WS_*` | Tuning do hub WebSocket. |
+| `webSocketSettingsShape` | `WS_*` | Limites e heartbeat do WebSocket ([como usar](realtime.md)). |
 
 `baseAppSettingsShape` já é `serverSettingsShape` + `databaseSettingsShape` +
 `corsSettingsShape` combinados.
