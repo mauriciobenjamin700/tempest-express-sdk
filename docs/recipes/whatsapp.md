@@ -67,7 +67,9 @@ const app = await createApp({
 });
 ```
 
-Chave errada → **401** no envelope padrão; payload inválido → **422**.
+Chave errada → **401** no envelope padrão; payload inválido → **422**. Uma `apiKey` vazia
+(a variável de ambiente que ninguém definiu) lança no boot, em vez de abrir o endpoint; em
+desenvolvimento, para aceitar sem chave, não passe a opção.
 
 ## Contrato `MessagingProvider`
 

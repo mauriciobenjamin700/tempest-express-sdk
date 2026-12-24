@@ -98,25 +98,38 @@ export class TwilioSmsProvider implements MessagingProvider {
 }
 
 /**
+ * One form parameter as Twilio writes it into the signed string: a repeated one
+ * contributes each distinct value, sorted.
+ */
+function signedParam(name: string, value: string | readonly string[]): string {
+  const values = [...new Set([value].flat())].sort();
+  return values.map((item) => name + item).join("");
+}
+
+/**
  * Validate a Twilio request signature (`X-Twilio-Signature`).
  *
  * @param authToken - The Twilio auth token.
  * @param url - The full public URL Twilio posted to (scheme + host + path).
  * @param params - The POST form parameters.
  * @param signature - The `X-Twilio-Signature` header value.
- * @returns `true` when the signature matches.
+ * @returns `true` when the signature matches. Always `false` for an empty token, which
+ *   anyone could sign with, and for values Twilio never sends, such as the objects
+ *   Express builds out of `Body[key]=value`.
  */
 export function validateTwilioSignature(
   authToken: string,
   url: string,
-  params: Record<string, string>,
+  params: Record<string, string | readonly string[]>,
   signature: string,
 ): boolean {
+  const isText = (value: unknown): boolean => typeof value === "string";
+  if (!authToken || !Object.values(params).flat().every(isText)) return false;
   const data =
     url +
     Object.keys(params)
       .sort()
-      .map((key) => key + params[key])
+      .map((key) => signedParam(key, params[key] ?? ""))
       .join("");
   const expected = createHmac("sha1", authToken).update(data, "utf8").digest("base64");
   const a = Buffer.from(expected);
@@ -130,7 +143,10 @@ export interface TwilioWebhookOptions {
   onMessage: InboundHandler;
   /** Route path. Default `/sms/inbound`. */
   path?: string;
-  /** Auth token; when set, `X-Twilio-Signature` is validated. */
+  /**
+   * Auth token; when given, `X-Twilio-Signature` is validated. Leave the option out to
+   * skip auth (dev only); an empty or `undefined` value throws.
+   */
   authToken?: string;
   /** Public URL Twilio posts to (needed for signature validation behind a proxy). */
   publicUrl?: string;
@@ -144,8 +160,15 @@ export interface TwilioWebhookOptions {
  *
  * @param options - Handler, path and signature-validation settings.
  * @returns An Express router with the webhook endpoint mounted.
+ * @throws {Error} When `authToken` is given but empty, as an unset environment variable
+ *   is: the endpoint would accept messages from anyone.
  */
 export function makeTwilioWebhookRouter(options: TwilioWebhookOptions): Router {
+  if ("authToken" in options && !options.authToken) {
+    throw new Error(
+      "makeTwilioWebhookRouter: `authToken` is empty. Leave it out to skip auth.",
+    );
+  }
   const path = options.path ?? "/sms/inbound";
   const router = createRouter();
 
@@ -162,7 +185,7 @@ export function makeTwilioWebhookRouter(options: TwilioWebhookOptions): Router {
     await options.onMessage({
       from: String(body.From ?? ""),
       messageId: String(body.MessageSid ?? ""),
-      ...(body.Body ? { text: body.Body } : {}),
+      ...(typeof body.Body === "string" && body.Body ? { text: body.Body } : {}),
       mediaType: null,
       timestamp: new Date().toISOString(),
       direction: "incoming",

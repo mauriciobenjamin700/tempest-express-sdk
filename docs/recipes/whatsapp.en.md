@@ -67,7 +67,9 @@ const app = await createApp({
 });
 ```
 
-Wrong key → **401** in the canonical envelope; invalid payload → **422**.
+Wrong key → **401** in the canonical envelope; invalid payload → **422**. An empty `apiKey`
+(the environment variable nobody set) throws at boot instead of opening the endpoint; in
+development, to accept messages without a key, leave the option out.
 
 ## The `MessagingProvider` contract
 

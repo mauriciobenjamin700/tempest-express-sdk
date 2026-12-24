@@ -70,28 +70,46 @@ Providers sign the body with `hmac(secret, body)` and send the digest in a
 header. `WebhookSignatureVerifier` checks it in constant time.
 
 ```ts
-import { WebhookSignatureVerifier } from "tempest-express-sdk";
-import express from "express";
+import { WebhookSignatureVerifier, createApp } from "tempest-express-sdk";
 
-const verifier = new WebhookSignatureVerifier(process.env.WEBHOOK_SECRET ?? "", {
+const verifier = new WebhookSignatureVerifier(process.env.WEBHOOK_SECRET!, {
   algorithm: "sha256",
   headerName: "X-Signature",
   encoding: "hex",
   // prefix: "sha256=", // if the provider prefixes the digest
 });
 
-// the RAW body (Buffer) is required — mount express.raw BEFORE the verifier
-app.post(
-  "/webhooks/stripe",
-  express.raw({ type: () => true }),
-  verifier.middleware(),
-  (req, res) => {
-    const event = JSON.parse(req.body.toString()); // req.body is the raw Buffer
-    // ... process the verified event
-    res.json({ received: true });
+const app = await createApp({
+  configure: (app) => {
+    app.post("/webhooks/payments", verifier.middleware(), (req, res) => {
+      const event = req.body; // parsed JSON, signature already checked
+      // ... process the verified event
+      res.json({ received: true });
+    });
   },
-);
+});
 ```
+
+The signature covers the **bytes** the provider sent, not the object the parser built:
+serializing `{"total": 10.0}` again gives `{"total":10}`, and the digest changes.
+`createApp` keeps the bytes beside `req.body`, and the middleware checks those. Need them
+in a handler of yours? `getRawBody(req)` returns the `Buffer`.
+
+A missing or wrong signature → **401**. An empty secret (the environment variable nobody
+set) throws in the constructor, because anyone can sign with it.
+
+!!! warning "On an Express app `createApp` did not build"
+    A global `express.json()` consumes the body and throws the bytes away; the middleware
+    then answers **500** and the log says why. Keep the bytes in the parser:
+
+    ```ts
+    import { captureRawBody } from "tempest-express-sdk";
+
+    app.use(express.json({ verify: captureRawBody }));
+    ```
+
+    With no parser before it, the middleware reads the body itself (up to 100 kB) and
+    `req.body` arrives as a `Buffer`.
 
 Without the middleware, verify manually: `verifier.verify(bodyBuffer,
 signature)` (or `verifier.expected(body)` to compute the expected digest).
@@ -122,5 +140,5 @@ path: "/manifest" })`.
 
 - `GoogleOAuthClient` / `GitHubOAuthClient` / `OIDCProvider` — the OAuth2 dance;
   you own session and persistence. Always validate `state`.
-- `WebhookSignatureVerifier` — constant-time HMAC over the raw body.
+- `WebhookSignatureVerifier` — constant-time HMAC over the bytes received.
 - `makeToolSpecRouter` — a root-prefix manifest. ✅

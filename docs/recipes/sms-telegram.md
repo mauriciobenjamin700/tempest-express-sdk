@@ -62,7 +62,9 @@ const app = await createApp({
 });
 ```
 
-Assinatura inválida → **401**. Responde `<Response></Response>` (TwiML vazio).
+Assinatura inválida → **401**. Responde `<Response></Response>` (TwiML vazio). Um
+`authToken` vazio (a variável de ambiente que ninguém definiu) lança no boot, em vez de
+abrir o endpoint; em desenvolvimento, para aceitar sem assinatura, não passe a opção.
 
 ## Email como canal
 

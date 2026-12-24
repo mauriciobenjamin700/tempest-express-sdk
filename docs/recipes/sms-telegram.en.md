@@ -62,7 +62,9 @@ const app = await createApp({
 });
 ```
 
-Invalid signature → **401**. Responds with an empty `<Response></Response>` (TwiML).
+Invalid signature → **401**. Responds with an empty `<Response></Response>` (TwiML). An
+empty `authToken` (the environment variable nobody set) throws at boot instead of opening
+the endpoint; in development, to accept unsigned messages, leave the option out.
 
 ## Email as a channel
 
