@@ -58,6 +58,12 @@ app.get("/auth/google/callback", async (req, res) => {
     });
     ```
 
+!!! info "Quando o provedor recusa"
+    `exchangeCode` e `fetchUser` lançam `OAuthError` (**502** no envelope) em qualquer
+    resposta que não sirva para logar alguém: status de erro, corpo que não é JSON, um
+    `error` dentro de um 200 (é assim que o GitHub recusa um `code` já usado) ou um
+    perfil sem id. O motivo do provedor vai em `details`.
+
 !!! warning "Sempre valide o `state`"
     Gere com `generateOAuthState()`, guarde antes do redirect e compare no
     callback. Divergência = redirect forjado → rejeite com 400.
