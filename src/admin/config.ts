@@ -36,8 +36,8 @@ const NEVER_EDITABLE: readonly string[] = [
   "hashedPassword",
 ];
 
-/** Column keys hidden from the list view unless `listDisplay` says otherwise. */
-const NEVER_LISTED: readonly string[] = ["hashedPassword"];
+/** Column keys no view shows, unless a `listDisplay` names them. */
+export const NEVER_LISTED: readonly string[] = ["hashedPassword"];
 
 /**
  * Columns the detail view moves out of the field list and into its audit

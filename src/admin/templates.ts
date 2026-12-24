@@ -755,6 +755,7 @@ function renderInlineCell(field: AdminFormField): string {
   const required = field.required ? " required" : "";
   const name = escapeHtml(field.name);
   const value = escapeHtml(field.value);
+  if (field.locked === true) return value;
 
   let control: string;
   switch (field.widget) {

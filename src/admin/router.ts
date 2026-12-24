@@ -45,7 +45,7 @@ import {
   isColumnOptional,
   isSearchableColumn,
 } from "@/admin/columns";
-import type { AdminModel } from "@/admin/config";
+import { type AdminModel, NEVER_LISTED } from "@/admin/config";
 import {
   type CardData,
   type MetricCard,
@@ -53,7 +53,6 @@ import {
   trendDirection,
   trendPercent,
 } from "@/admin/dashboard";
-import type { AdminFormField } from "@/admin/forms";
 import {
   buildFormFields,
   foreignKeyFields,
@@ -61,6 +60,16 @@ import {
   formatCellValue,
   parseFormBody,
 } from "@/admin/forms";
+import {
+  type InlineRow,
+  canAddInline,
+  groupInlineSubmission,
+  inlineFieldNames,
+  inlineFields,
+  isBlankRow,
+  isNewRowKey,
+  nextNewRowKey,
+} from "@/admin/inlineForm";
 import type { AdminInline } from "@/admin/inlines";
 import {
   type AdminLogEntry,
@@ -91,6 +100,7 @@ import { ADMIN_CSS } from "@/admin/styles";
 import {
   type AdminDashboardCard,
   type AdminDashboardMetrics,
+  type AdminDetailView,
   type AdminFilterView,
   type AdminInlineRowView,
   type AdminInlineView,
@@ -271,6 +281,16 @@ interface ResolvedListQuery {
   baseQuery: Record<string, string>;
   /** The active lens slug, or `""` when none was requested. */
   lens: string;
+}
+
+/** An inline formset that could not be saved in full. */
+interface RejectedFormset {
+  /** The inline it belongs to. */
+  inline: AdminInline;
+  /** The rows that failed. */
+  rows: InlineRow[];
+  /** The form-level message. */
+  error: string;
 }
 
 /** The per-request state the authenticated handlers share. */
@@ -564,6 +584,39 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     }
     return admin;
   };
+
+  /**
+   * Find the configuration of a table another model points at, as this operator
+   * may use it.
+   *
+   * It is the only way a page reaches a related model: a foreign-key dropdown, a
+   * filter, the autocomplete, an inline and the audit timeline all show rows of a
+   * table other than their own, and each would otherwise be a way around a denied
+   * `VIEW`. The table is matched, not the slug, because a slug can be renamed.
+   *
+   * @param table - The related table's name.
+   * @param state - The authenticated request state.
+   * @returns The configuration, or `null` when the table is not registered or the
+   *   operator may not view it.
+   */
+  const relatedAdmin = (table: string, state: AdminRequestState): AdminModel | null => {
+    const managing = state.visible.filter((admin) => admin.model.tablename === table);
+    return managing.find((admin) => admin.slug() === table) ?? managing[0] ?? null;
+  };
+
+  /**
+   * Tell whether a table is registered on this site and hidden from the operator.
+   *
+   * A table nobody registered has no permission to check and may still be shown,
+   * the way an inline lists an unregistered child.
+   *
+   * @param table - The related table's name.
+   * @param state - The authenticated request state.
+   * @returns `true` when the operator may not see its rows.
+   */
+  const isHidden = (table: string, state: AdminRequestState): boolean =>
+    relatedAdmin(table, state) === null &&
+    site.list().some((admin) => admin.model.tablename === table);
 
   /**
    * Render a "no such page" body inside the panel chrome.
@@ -1101,8 +1154,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           mode: "create",
           title: admin.verboseName(),
           fields: buildFormFields(admin, {
-            foreignKeyOptions: await foreignKeyOptionsFor(admin, state.dbSession),
-            autocompleteUrls: autocompleteUrlsFor(admin),
+            foreignKeyOptions: await foreignKeyOptionsFor(admin, state),
+            autocompleteUrls: autocompleteUrlsFor(admin, state),
           }),
           actionUrl: `${prefix}/m/${admin.slug()}/new`,
           backUrl: `${prefix}/m/${admin.slug()}`,
@@ -1139,12 +1192,8 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       }
       const parsed = parseFormBody(admin, body);
       await applyUploads(admin, parsed.data, parsed.errors, submission.files, true);
-      const foreignKeyOptions = await foreignKeyOptionsFor(admin, state.dbSession);
-      const autocompleteLabels = await autocompleteLabelsFor(
-        admin,
-        body,
-        state.dbSession,
-      );
+      const foreignKeyOptions = await foreignKeyOptionsFor(admin, state);
+      const autocompleteLabels = await autocompleteLabelsFor(admin, body, state);
       const rerender = (error: string | null, status: number): void => {
         html(
           res,
@@ -1155,7 +1204,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
               ...(uploadError === null ? { submission: body } : {}),
               errors: parsed.errors,
               foreignKeyOptions,
-              autocompleteUrls: autocompleteUrlsFor(admin),
+              autocompleteUrls: autocompleteUrlsFor(admin, state),
               autocompleteLabels: autocompleteLabels,
             }),
             actionUrl: `${prefix}/m/${admin.slug()}/new`,
@@ -1198,7 +1247,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return;
       }
 
-      const query = await resolveListQuery(req, admin, state.dbSession);
+      const query = await resolveListQuery(req, admin, state);
       const result = await admin.repository(state.dbSession).paginate({
         page: 1,
         pageSize: exportMaxRows,
@@ -1421,9 +1470,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         return;
       }
 
-      const column = adminColumns(admin.model)[field];
-      const table = column === undefined ? null : foreignKeyTable(column);
-      const referenced = table === null ? null : site.get(table);
+      const referenced = autocompleteTarget(admin, field, state);
       if (referenced === null) {
         res.json({ options: [] });
         return;
@@ -1466,26 +1513,12 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         html(res, renderNotFound(context(req, state.session, state.visible)), 404);
         return;
       }
-      const identity = String(row[admin.identityField]);
       html(
         res,
-        renderDetailPage(context(req, state.session, state.visible), {
-          title: admin.verboseName(),
-          identity,
-          audit: await buildAuditView(admin, row, state.dbSession),
-          inlines: await buildInlines(admin, row, state, identity),
-          inlineError: null,
-          fields: admin
-            .detailFieldNames()
-            .map((name) => ({ label: name, value: formatCellValue(row[name]) })),
-          backUrl: `${prefix}/m/${admin.slug()}`,
-          editUrl: (await allows(state.principal, admin, AdminPermission.EDIT))
-            ? `${prefix}/m/${admin.slug()}/${identity}/edit`
-            : null,
-          deleteUrl: (await allows(state.principal, admin, AdminPermission.DELETE))
-            ? `${prefix}/m/${admin.slug()}/${identity}/delete`
-            : null,
-        }),
+        renderDetailPage(
+          context(req, state.session, state.visible),
+          await buildDetailView(admin, row, state),
+        ),
       );
     }),
   );
@@ -1511,9 +1544,9 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           fields: buildFormFields(admin, {
             values: row,
             editing: true,
-            foreignKeyOptions: await foreignKeyOptionsFor(admin, state.dbSession),
-            autocompleteUrls: autocompleteUrlsFor(admin),
-            autocompleteLabels: await autocompleteLabelsFor(admin, row, state.dbSession),
+            foreignKeyOptions: await foreignKeyOptionsFor(admin, state),
+            autocompleteUrls: autocompleteUrlsFor(admin, state),
+            autocompleteLabels: await autocompleteLabelsFor(admin, row, state),
           }),
           actionUrl: `${prefix}/m/${admin.slug()}/${identity}/edit`,
           backUrl: `${prefix}/m/${admin.slug()}/${identity}`,
@@ -1555,11 +1588,11 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           ? parseFormBody(admin, body, { current: row })
           : { data: {}, errors: {} };
       await applyUploads(admin, parsed.data, parsed.errors, submission.files, false);
-      const foreignKeyOptions = await foreignKeyOptionsFor(admin, state.dbSession);
+      const foreignKeyOptions = await foreignKeyOptionsFor(admin, state);
       const autocompleteLabels = await autocompleteLabelsFor(
         admin,
         uploadError === null ? body : row,
-        state.dbSession,
+        state,
       );
       const rerender = (error: string | null, status: number): void => {
         html(
@@ -1573,7 +1606,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
               editing: true,
               errors: parsed.errors,
               foreignKeyOptions,
-              autocompleteUrls: autocompleteUrlsFor(admin),
+              autocompleteUrls: autocompleteUrlsFor(admin, state),
               autocompleteLabels: autocompleteLabels,
             }),
             actionUrl: `${prefix}/m/${admin.slug()}/${identity}/edit`,
@@ -1628,10 +1661,13 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       if (!checkCsrf(req, res, state)) return;
 
       const childSlug = String(req.params.child);
-      const inline = admin.inlines.find(
+      const via = queryString(req.query.via);
+      const candidates = admin.inlines.filter(
         (entry) => entry.slug === childSlug && entry.editable,
       );
-      const childAdmin = inline === undefined ? null : site.get(childSlug);
+      const inline = candidates.find((entry) => entry.fkField === via) ?? candidates[0];
+      const childAdmin =
+        inline === undefined ? null : relatedAdmin(inline.model.tablename, state);
       if (
         inline === undefined ||
         childAdmin === null ||
@@ -1649,17 +1685,28 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       }
       const parentId = parent[admin.identityField];
 
-      const { rows: grouped, deletions } = groupInlineSubmission(
+      const { rows, deletions } = groupInlineSubmission(
         req.body as Record<string, unknown>,
       );
       const names = inlineFieldNames(childAdmin, inline);
-      const childRepo = childAdmin.repository(state.dbSession);
-      const actorId = backend.principalId(state.principal as never);
+      const added = Object.entries(rows).filter(
+        ([key, values]) => isNewRowKey(key) && !isBlankRow(childAdmin, names, values),
+      );
       const canDelete =
         inline.canDelete &&
         (await allows(state.principal, childAdmin, AdminPermission.DELETE));
+      if (
+        (added.length > 0 &&
+          !(await allows(state.principal, childAdmin, AdminPermission.CREATE))) ||
+        (deletions.size > 0 && !canDelete)
+      ) {
+        html(res, renderNotFound(context(req, state.session, state.visible)), 403);
+        return;
+      }
 
-      const failed: InlineRowSubmission[] = [];
+      const childRepo = childAdmin.repository(state.dbSession);
+      const actorId = backend.principalId(state.principal as never);
+      const failed: InlineRow[] = [];
       let formError: string | null = null;
 
       /**
@@ -1672,49 +1719,54 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
        * @param key - The submitted row key.
        * @returns The owned row, or `null`.
        */
-      const owned = async (key: string): Promise<Record<string, unknown> | null> =>
-        (await childRepo.first({
-          [childAdmin.identityField]: key,
-          [inline.fkField]: parentId,
-        } as never)) as Record<string, unknown> | null;
+      const owned = async (key: string): Promise<Record<string, unknown> | null> => {
+        const row = await findRow(childAdmin, state.dbSession, key);
+        return row !== null && String(row[inline.fkField]) === String(parentId)
+          ? row
+          : null;
+      };
 
-      for (const [key, values] of Object.entries(grouped)) {
-        const isNew = key.startsWith("new");
-
-        if (!isNew && canDelete && deletions.has(key)) {
-          if ((await owned(key)) !== null) {
-            await childRepo.delete({ [childAdmin.identityField]: key } as never);
-          }
-          continue;
-        }
-        if (isNew && Object.values(values).every((value) => value.trim() === "")) {
-          continue;
-        }
-
-        const parsed = parseFormBody(childAdmin, values, { only: names });
-        if (Object.keys(parsed.errors).length > 0) {
-          failed.push({ key, values, errors: parsed.errors });
-          continue;
-        }
-
+      const existing = new Set([...Object.keys(rows), ...deletions]);
+      for (const key of existing) {
+        if (isNewRowKey(key)) continue;
+        const stored = await owned(key);
+        if (stored === null) continue;
+        const target = { [childAdmin.identityField]: stored[childAdmin.identityField] };
+        const submission = rows[key] ?? {};
         try {
-          if (isNew) {
-            stampActor(childAdmin, parsed.data, actorId, true);
-            await childRepo.create({
-              ...parsed.data,
-              [inline.fkField]: parentId,
-            } as never);
-          } else {
-            if ((await owned(key)) === null) continue;
-            stampActor(childAdmin, parsed.data, actorId, false);
-            await childRepo.update(
-              { [childAdmin.identityField]: key } as never,
-              parsed.data as never,
-            );
+          if (deletions.has(key)) {
+            await childRepo.delete(target as never);
+            continue;
           }
+          const parsed = parseFormBody(childAdmin, submission, {
+            only: names,
+            current: stored,
+          });
+          if (Object.keys(parsed.errors).length > 0) {
+            failed.push({ key, stored, submission, errors: parsed.errors });
+            continue;
+          }
+          if (Object.keys(parsed.data).length === 0) continue;
+          stampActor(childAdmin, parsed.data, actorId, false);
+          await childRepo.update(target as never, parsed.data as never);
         } catch (error) {
           formError = describeWriteFailure(childAdmin, error);
-          failed.push({ key, values, errors: {} });
+          failed.push({ key, stored, submission });
+        }
+      }
+
+      for (const [key, submission] of added) {
+        const parsed = parseFormBody(childAdmin, submission, { only: names });
+        if (Object.keys(parsed.errors).length > 0) {
+          failed.push({ key, stored: null, submission, errors: parsed.errors });
+          continue;
+        }
+        stampActor(childAdmin, parsed.data, actorId, true);
+        try {
+          await childRepo.create({ ...parsed.data, [inline.fkField]: parentId } as never);
+        } catch (error) {
+          formError = describeWriteFailure(childAdmin, error);
+          failed.push({ key, stored: null, submission });
         }
       }
 
@@ -1722,25 +1774,14 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         const fresh = (await findRow(admin, state.dbSession, identity)) ?? parent;
         html(
           res,
-          renderDetailPage(context(req, state.session, state.visible), {
-            title: admin.verboseName(),
-            identity,
-            audit: await buildAuditView(admin, fresh, state.dbSession),
-            inlines: await buildInlines(admin, fresh, state, identity, {
-              [childSlug]: failed,
+          renderDetailPage(
+            context(req, state.session, state.visible),
+            await buildDetailView(admin, fresh, state, {
+              inline,
+              rows: failed,
+              error: formError ?? "Some inline rows could not be saved.",
             }),
-            inlineError: formError ?? "Some inline rows could not be saved.",
-            fields: admin
-              .detailFieldNames()
-              .map((name) => ({ label: name, value: formatCellValue(fresh[name]) })),
-            backUrl: `${prefix}/m/${admin.slug()}`,
-            editUrl: (await allows(state.principal, admin, AdminPermission.EDIT))
-              ? `${prefix}/m/${admin.slug()}/${identity}/edit`
-              : null,
-            deleteUrl: (await allows(state.principal, admin, AdminPermission.DELETE))
-              ? `${prefix}/m/${admin.slug()}/${identity}/delete`
-              : null,
-          }),
+          ),
           400,
         );
         return;
@@ -1784,33 +1825,71 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
   }
 
   /**
+   * Build the detail view of a row.
+   *
+   * @param admin - The model configuration.
+   * @param row - The row being shown.
+   * @param state - The authenticated request state.
+   * @param rejected - The formset that came back with errors, or `null`.
+   * @returns The view model.
+   */
+  async function buildDetailView(
+    admin: AdminModel,
+    row: Record<string, unknown>,
+    state: AdminRequestState,
+    rejected: RejectedFormset | null = null,
+  ): Promise<AdminDetailView> {
+    const identity = String(row[admin.identityField]);
+    const url = `${prefix}/m/${admin.slug()}/${identity}`;
+    return {
+      title: admin.verboseName(),
+      identity,
+      audit: await buildAuditView(admin, row, state),
+      inlines: await buildInlines(admin, row, state, url, rejected),
+      inlineError: rejected?.error ?? null,
+      fields: admin
+        .detailFieldNames()
+        .map((name) => ({ label: name, value: formatCellValue(row[name]) })),
+      backUrl: `${prefix}/m/${admin.slug()}`,
+      editUrl: (await allows(state.principal, admin, AdminPermission.EDIT))
+        ? `${url}/edit`
+        : null,
+      deleteUrl: (await allows(state.principal, admin, AdminPermission.DELETE))
+        ? `${url}/delete`
+        : null,
+    };
+  }
+
+  /**
    * Build the related-child blocks for a parent's detail view.
    *
    * A read-only inline packages the children as a table linking into the
    * child's own admin; an editable one — which needs the child registered,
    * editable and permitted for this principal — packages them as a formset
-   * whose inputs are named `row.<key>.<column>`.
+   * whose inputs are named `row.<key>.<column>`. A child registered here that the
+   * operator may not view gets no block at all.
    *
    * @param admin - The parent configuration.
    * @param parent - The parent row.
    * @param state - The authenticated request state.
-   * @param identity - The parent's identity, for the formset action URL.
-   * @param overrides - On an error re-render, the submitted values and errors
-   *   keyed by child slug, so the formset shows what the operator typed.
-   * @returns One block per configured inline.
+   * @param parentUrl - The parent's detail URL, which the formsets post under.
+   * @param rejected - The formset that came back with errors, so it shows what
+   *   the operator typed; `null` otherwise.
+   * @returns One block per configured inline the operator may see.
    */
   async function buildInlines(
     admin: AdminModel,
     parent: Record<string, unknown>,
     state: AdminRequestState,
-    identity: string,
-    overrides: Record<string, InlineRowSubmission[]> = {},
+    parentUrl: string,
+    rejected: RejectedFormset | null,
   ): Promise<AdminInlineView[]> {
     const parentId = parent[admin.identityField];
     const blocks: AdminInlineView[] = [];
 
     for (const inline of admin.inlines) {
-      const childAdmin = site.get(inline.slug);
+      if (isHidden(inline.model.tablename, state)) continue;
+      const childAdmin = relatedAdmin(inline.model.tablename, state);
       const repository =
         childAdmin === null
           ? new BaseRepository(inline.model, state.dbSession)
@@ -1819,26 +1898,28 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         [inline.fkField]: parentId,
       } as never)) as Record<string, unknown>[];
 
-      const columns =
-        inline.listDisplay ??
-        childAdmin?.listDisplayNames() ??
-        Object.keys(adminColumns(inline.model));
       const label =
         inline.label ?? childAdmin?.verboseNamePlural() ?? humanizeField(inline.slug);
-      const visible = children.slice(0, INLINE_ROW_LIMIT);
+      const shown = children.slice(0, INLINE_ROW_LIMIT);
+      const truncated = children.length > shown.length;
 
-      const editable =
-        inline.editable &&
+      const canCreate =
         childAdmin !== null &&
-        (await allows(state.principal, childAdmin, AdminPermission.EDIT));
-
+        (await allows(state.principal, childAdmin, AdminPermission.CREATE));
       const addUrl =
-        childAdmin !== null &&
-        (await allows(state.principal, childAdmin, AdminPermission.CREATE))
-          ? `${prefix}/m/${inline.slug}/new`
-          : null;
+        childAdmin !== null && canCreate ? `${prefix}/m/${childAdmin.slug()}/new` : null;
 
-      if (!editable || childAdmin === null) {
+      if (
+        !inline.editable ||
+        childAdmin === null ||
+        !(await allows(state.principal, childAdmin, AdminPermission.EDIT))
+      ) {
+        const columns =
+          inline.listDisplay ??
+          childAdmin?.listDisplayNames() ??
+          Object.keys(adminColumns(inline.model)).filter(
+            (name) => !NEVER_LISTED.includes(name),
+          );
         blocks.push({
           label,
           total: children.length,
@@ -1847,68 +1928,50 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           canDelete: false,
           addUrl,
           formAction: "",
-          rows: visible.map((child) => ({
+          rows: shown.map((child) => ({
             key: String(child[childAdmin?.identityField ?? "id"]),
             cells: columns.map((column) => formatCellValue(child[column])),
             fields: [],
             url:
               childAdmin === null
                 ? null
-                : `${prefix}/m/${inline.slug}/${String(child[childAdmin.identityField])}`,
+                : `${prefix}/m/${childAdmin.slug()}/${String(child[childAdmin.identityField])}`,
           })),
           newRow: null,
-          truncated: children.length > visible.length,
+          truncated,
         });
         continue;
       }
 
       const names = inlineFieldNames(childAdmin, inline);
-      const submitted = overrides[inline.slug];
-      const rows: AdminInlineRowView[] = [];
-
-      if (submitted !== undefined) {
-        for (const entry of submitted) {
-          rows.push({
-            key: entry.key,
-            cells: [],
-            fields: inlineFields(
-              childAdmin,
-              names,
-              entry.key,
-              entry.values,
-              entry.errors,
-            ),
-            url: null,
-          });
-        }
-      } else {
-        for (const child of visible) {
-          const key = String(child[childAdmin.identityField]);
-          rows.push({
-            key,
-            cells: [],
-            fields: inlineFields(childAdmin, names, key, child, {}),
-            url: `${prefix}/m/${inline.slug}/${key}`,
-          });
-        }
-      }
+      const rows: InlineRow[] =
+        rejected?.inline === inline
+          ? rejected.rows
+          : shown.map((stored) => ({
+              key: String(stored[childAdmin.identityField]),
+              stored,
+            }));
+      const toView = (row: InlineRow): AdminInlineRowView => ({
+        key: row.key,
+        cells: [],
+        fields: inlineFields(childAdmin, names, row),
+        url: null,
+      });
+      const blank = toView({ key: nextNewRowKey(rows), stored: null });
 
       blocks.push({
         label,
         total: children.length,
-        columns: names.map(humanizeField),
+        columns: blank.fields.map((field) => field.label),
         editable: true,
-        canDelete: inline.canDelete && childAdmin.canDelete,
+        canDelete:
+          inline.canDelete &&
+          (await allows(state.principal, childAdmin, AdminPermission.DELETE)),
         addUrl,
-        formAction: `${prefix}/m/${admin.slug()}/${identity}/inlines/${inline.slug}`,
-        rows,
-        newRow: {
-          key: "new1",
-          cells: [],
-          fields: inlineFields(childAdmin, names, "new1", {}, {}),
-          url: null,
-        },
-        truncated: children.length > visible.length,
+        formAction: `${parentUrl}/inlines/${inline.slug}?${buildQuery({ via: inline.fkField })}`,
+        rows: rows.map(toView),
+        newRow: canCreate && canAddInline(childAdmin, inline) ? blank : null,
+        truncated,
       });
     }
 
@@ -1919,17 +1982,21 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    * Build the detail view's audit panel: timestamps, actors and — when an
    * `auditModel` is configured — the change timeline for this row.
    *
+   * The timeline is left out when its model is registered and the operator may not
+   * view it, and it never shows a column every other view hides.
+   *
    * @param admin - The model configuration.
    * @param row - The record being shown.
-   * @param dbSession - The request's DB session.
+   * @param state - The authenticated request state.
    * @returns The panel view model, or `null` when the model carries no audit
    *   columns and no timeline to show.
    */
   async function buildAuditView(
     admin: AdminModel,
     row: Record<string, unknown>,
-    dbSession: AsyncSession,
+    state: AdminRequestState,
   ): Promise<AdminAuditView | null> {
+    const { dbSession } = state;
     const fields: { label: string; value: string }[] = [];
     for (const name of admin.auditFieldNames()) {
       const value =
@@ -1940,7 +2007,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     }
 
     const history: AdminAuditEntryView[] = [];
-    if (admin.auditModel !== null) {
+    if (admin.auditModel !== null && !isHidden(admin.auditModel.tablename, state)) {
       const entity = (admin.model as unknown as { name: string }).name;
       const entityId = String(row[admin.identityField]);
       const page = await new BaseRepository(admin.auditModel, dbSession).paginate({
@@ -1959,11 +2026,13 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
           action: String(entry.action ?? ""),
           at: formatCellValue(entry.createdAt),
           actor: (await actorLabel(entry.actor, dbSession)) || "—",
-          changes: Object.entries(changes).map(([field, change]) => ({
-            field,
-            before: formatCellValue(change?.before),
-            after: formatCellValue(change?.after),
-          })),
+          changes: Object.entries(changes)
+            .filter(([field]) => !NEVER_LISTED.includes(field))
+            .map(([field, change]) => ({
+              field,
+              before: formatCellValue(change?.before),
+              after: formatCellValue(change?.after),
+            })),
           context:
             entry.context === null || entry.context === undefined
               ? null
@@ -2152,7 +2221,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
     state: AdminRequestState,
   ): Promise<string> {
     const columns = adminColumns(admin.model);
-    const query = await resolveListQuery(req, admin, state.dbSession);
+    const query = await resolveListQuery(req, admin, state);
     const page = Math.max(1, Number.parseInt(queryString(req.query.page), 10) || 1);
 
     const result = await admin.repository(state.dbSession).paginate({
@@ -2251,14 +2320,15 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    *
    * @param req - The inbound request.
    * @param admin - The model configuration.
-   * @param dbSession - The request's DB session (used to load FK filter options).
+   * @param state - The authenticated request state, which decides the related
+   *   rows a foreign-key filter may offer.
    * @returns The condition, ordering, filter view models and the query-string
    *   parameters every generated link has to carry forward.
    */
   async function resolveListQuery(
     req: Request,
     admin: AdminModel,
-    dbSession: AsyncSession,
+    state: AdminRequestState,
   ): Promise<ResolvedListQuery> {
     const columns = adminColumns(admin.model);
     const search = queryString(req.query.q);
@@ -2296,7 +2366,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         continue;
       }
 
-      const related = await relatedOptions(column, dbSession);
+      const related = await relatedOptions(column, state);
       const options = related ?? spec.options;
       const value = queryString(req.query[`filter_${field}`]);
       if (value !== "") {
@@ -2366,24 +2436,24 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
 
   /**
    * Load the `(value, label)` options for a foreign-key column whose target
-   * model is registered on this site.
+   * model is registered on this site and visible to the operator.
    *
-   * A foreign key to an unmanaged table returns `null`, so the caller keeps the
-   * plain identity input rather than offering an empty dropdown.
+   * Any other foreign key returns `null`, so the caller keeps the plain identity
+   * input rather than offering an empty dropdown.
    *
    * @param column - The column to inspect.
-   * @param dbSession - The request's DB session.
-   * @returns The related-row options (capped), or `null` when unmanaged.
+   * @param state - The authenticated request state.
+   * @returns The related-row options (capped), or `null` when there is none to
+   *   offer.
    */
   async function relatedOptions(
     column: Column<unknown>,
-    dbSession: AsyncSession,
+    state: AdminRequestState,
   ): Promise<AdminSelectOption[] | null> {
     const table = foreignKeyTable(column);
-    if (table === null) return null;
-    const referenced = site.get(table);
+    const referenced = table === null ? null : relatedAdmin(table, state);
     if (referenced === null) return null;
-    const rows = (await referenced.repository(dbSession).list()) as Record<
+    const rows = (await referenced.repository(state.dbSession).list()) as Record<
       string,
       unknown
     >[];
@@ -2398,12 +2468,12 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    * site manages, so the form shows related rows instead of raw identities.
    *
    * @param admin - The model configuration being rendered.
-   * @param dbSession - The request's DB session.
+   * @param state - The authenticated request state.
    * @returns Options keyed by column (empty when the model has no managed FKs).
    */
   async function foreignKeyOptionsFor(
     admin: AdminModel,
-    dbSession: AsyncSession,
+    state: AdminRequestState,
   ): Promise<Record<string, AdminSelectOption[]>> {
     const columns = adminColumns(admin.model);
     const options: Record<string, AdminSelectOption[]> = {};
@@ -2411,21 +2481,48 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
       if (admin.autocompleteFields.includes(field)) continue;
       const column = columns[field];
       if (column === undefined) continue;
-      const related = await relatedOptions(column, dbSession);
+      const related = await relatedOptions(column, state);
       if (related !== null) options[field] = related;
     }
     return options;
   }
 
   /**
-   * Return the search endpoint for each autocomplete column.
+   * Find the model an autocomplete column searches.
    *
    * @param admin - The model configuration.
+   * @param field - The column key.
+   * @param state - The authenticated request state.
+   * @returns The related configuration, or `null` when there is none the operator
+   *   may view.
+   */
+  function autocompleteTarget(
+    admin: AdminModel,
+    field: string,
+    state: AdminRequestState,
+  ): AdminModel | null {
+    const column = adminColumns(admin.model)[field];
+    const table = column === undefined ? null : foreignKeyTable(column);
+    return table === null ? null : relatedAdmin(table, state);
+  }
+
+  /**
+   * Return the search endpoint for each autocomplete column.
+   *
+   * A column whose related rows the operator may not see gets none, so it falls
+   * back to a plain identity input instead of a search that never finds anything.
+   *
+   * @param admin - The model configuration.
+   * @param state - The authenticated request state.
    * @returns Endpoint URLs keyed by column.
    */
-  function autocompleteUrlsFor(admin: AdminModel): Record<string, string> {
+  function autocompleteUrlsFor(
+    admin: AdminModel,
+    state: AdminRequestState,
+  ): Record<string, string> {
     const urls: Record<string, string> = {};
     for (const field of admin.autocompleteFields) {
+      if (autocompleteTarget(admin, field, state) === null) continue;
       urls[field] = `${prefix}/m/${admin.slug()}/autocomplete/${field}`;
     }
     return urls;
@@ -2436,129 +2533,28 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
    * edit form opens showing the related row's name rather than its id.
    *
    * @param admin - The model configuration.
-   * @param row - The record being edited, or `null` on create.
-   * @param dbSession - The request's DB session.
+   * @param row - The record being edited, or what was submitted for one.
+   * @param state - The authenticated request state.
    * @returns Labels keyed by column.
    */
   async function autocompleteLabelsFor(
     admin: AdminModel,
-    row: Record<string, unknown> | null,
-    dbSession: AsyncSession,
+    row: Record<string, unknown>,
+    state: AdminRequestState,
   ): Promise<Record<string, string>> {
     const labels: Record<string, string> = {};
-    if (row === null) return labels;
-    const columns = adminColumns(admin.model);
     for (const field of admin.autocompleteFields) {
       const value = row[field];
       if (value === null || value === undefined || value === "") continue;
-      const column = columns[field];
-      const table = column === undefined ? null : foreignKeyTable(column);
-      const referenced = table === null ? null : site.get(table);
+      const referenced = autocompleteTarget(admin, field, state);
       if (referenced === null) continue;
-      const related = (await referenced
-        .repository(dbSession)
-        .first({ [referenced.identityField]: value } as never)) as Record<
-        string,
-        unknown
-      > | null;
+      const related = await findRow(referenced, state.dbSession, String(value));
       if (related !== null) labels[field] = foreignKeyLabel(referenced, related);
     }
     return labels;
   }
 
   return router;
-}
-
-/**
- * Group a posted formset body by row key.
- *
- * Inputs arrive named `row.<key>.<column>`, plus `row.<key>.__delete` for the
- * per-row delete checkbox. Anything else in the body — the CSRF token — is
- * ignored here.
- *
- * @param body - The parsed request body.
- * @returns The values keyed by row, and the row keys marked for deletion.
- */
-export function groupInlineSubmission(body: Record<string, unknown>): {
-  rows: Record<string, Record<string, string>>;
-  deletions: Set<string>;
-} {
-  const rows: Record<string, Record<string, string>> = {};
-  const deletions = new Set<string>();
-
-  for (const [key, raw] of Object.entries(body)) {
-    if (!key.startsWith("row.")) continue;
-    const parts = key.split(".");
-    if (parts.length !== 3) continue;
-    const [, rowKey, field] = parts as [string, string, string];
-    const value = typeof raw === "string" ? raw : "";
-
-    if (field === "__delete") {
-      if (!["", "false", "off", "0", "no"].includes(value.trim().toLowerCase())) {
-        deletions.add(rowKey);
-      }
-      continue;
-    }
-    const row = rows[rowKey] ?? {};
-    row[field] = value;
-    rows[rowKey] = row;
-  }
-
-  return { rows, deletions };
-}
-
-/** One submitted inline row, kept for an error re-render. */
-interface InlineRowSubmission {
-  /** Row key — a child identity, or `new<n>` for an added row. */
-  key: string;
-  /** The raw submitted values, keyed by column. */
-  values: Record<string, string>;
-  /** Per-column errors. */
-  errors: Record<string, string>;
-}
-
-/**
- * Return the columns an inline formset edits.
- *
- * The foreign key pointing back at the parent is held out: the row's parent is
- * the page it is on, and offering it as an input would let an operator move a
- * child to another parent by typing a UUID into a table cell.
- *
- * @param childAdmin - The child model's configuration.
- * @param inline - The inline configuration.
- * @returns The editable column keys.
- */
-function inlineFieldNames(childAdmin: AdminModel, inline: AdminInline): string[] {
-  return childAdmin
-    .editableFieldNames()
-    .filter(
-      (name) =>
-        name !== inline.fkField &&
-        !childAdmin.uploadFields.includes(name) &&
-        !childAdmin.autocompleteFields.includes(name),
-    );
-}
-
-/**
- * Build the controls for one inline row, named `row.<key>.<column>`.
- *
- * @param childAdmin - The child model's configuration.
- * @param names - The columns this formset edits.
- * @param key - The row key.
- * @param values - Current values, keyed by column.
- * @param errors - Per-column errors.
- * @returns The row's fields, renamed for the formset.
- */
-function inlineFields(
-  childAdmin: AdminModel,
-  names: string[],
-  key: string,
-  values: Record<string, unknown>,
-  errors: Record<string, string>,
-): AdminFormField[] {
-  return buildFormFields(childAdmin, { values, errors })
-    .filter((field) => names.includes(field.name))
-    .map((field) => ({ ...field, name: `row.${key}.${field.name}` }));
 }
 
 /**

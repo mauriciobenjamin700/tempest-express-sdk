@@ -391,9 +391,10 @@ site.register(
 );
 ```
 
-A foreign key to an **unregistered** table stays a text input — an empty
-dropdown would be worse than the raw field. Options are capped at 1000 rows;
-past that the target table wants a search box, not a list.
+A foreign key to an **unregistered** table, or to one the operator may not view
+(section 9), stays a text input — an empty dropdown would be worse than the raw
+field. Options are capped at 1000 rows; past that the target table wants a
+search box, not a list.
 
 ## 9. Role-based access control
 
@@ -422,6 +423,21 @@ allow. And the panel never shows a door that answers an error — a model withou
 `VIEW` disappears from the sidebar and the dashboard, an action without
 permission drops out of the bulk dropdown, and the **+ New**, **Edit** and
 **Delete** buttons appear only when the policy allows them.
+
+The same goes for the pages of **other** models. A model without `VIEW` behaves
+there as if it were not registered: the foreign key pointing at it becomes a
+plain text field, in the form and in the filter, with no dropdown, no autocomplete
+and no label; its inline and its audit timeline are not shown. In an editable
+inline, changing a row needs `EDIT` on the child, adding one needs `CREATE` and
+removing one needs `DELETE`.
+
+!!! danger "The policy covers models, and only models"
+    The **SQL console**, the **logs** page and the **tasks** page do not consult
+    the `accessPolicy`. Once enabled, any operator who can sign in reaches them,
+    whatever their role — and the console reads the tables of the models you
+    denied. Enable them only when every operator may use them, or mount a second
+    `makeAdminRouter` with its own `prefix` and an `authBackend` that lets only the
+    right people in.
 
 !!! info "404 and 403 mean different things"
     A disabled flag answers **404** — that view does not exist in this panel. A
@@ -661,8 +677,11 @@ single submit that creates, edits and deletes at once.
 - An editable formset needs the child model **registered on the same site** with
   `canEdit`; `canDelete` (on the inline **and** the child admin) adds the
   per-row delete checkbox.
-- A blank add row with every field empty is skipped — submitting the formset
-  without filling the extra row does not create an empty child.
+- The add row appears when the operator may create the child and the formset has
+  every column a new child requires; a required upload or autocomplete does not
+  fit in it, so there the **Add** button is the way.
+- An add row left as it came, defaults included, is skipped — submitting the
+  formset without filling the extra row does not create an empty child.
 - A row that fails validation comes back with what the operator typed plus the
   per-field error, while the other rows in the same submit are saved.
 

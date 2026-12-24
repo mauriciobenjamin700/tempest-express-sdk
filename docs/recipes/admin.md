@@ -391,9 +391,10 @@ site.register(
 );
 ```
 
-FK para tabela **não registrada** continua input de texto — um dropdown vazio
-seria pior que o campo cru. As opções são limitadas a 1000 linhas; acima disso
-a tabela de destino pede um campo de busca, não uma lista.
+FK para tabela **não registrada**, ou que o operador não pode ver (seção 9),
+continua input de texto — um dropdown vazio seria pior que o campo cru. As
+opções são limitadas a 1000 linhas; acima disso a tabela de destino pede um
+campo de busca, não uma lista.
 
 ## 9. Controle de acesso por papel
 
@@ -422,6 +423,21 @@ precisam permitir. E o painel não mostra porta que responde erro — model sem
 `VIEW` some da sidebar e do dashboard, ação sem permissão some do dropdown de
 massa, e os botões **+ New**, **Edit** e **Delete** só aparecem quando a
 política deixa.
+
+Vale também para as telas dos **outros** models. Model sem `VIEW` se comporta
+nelas como se não estivesse registrado: a FK que aponta para ele vira campo de
+texto simples, no formulário e no filtro, sem dropdown, sem autocomplete e sem
+rótulo; o inline e a timeline de auditoria dele não aparecem. Num inline editável,
+alterar uma linha exige `EDIT` no filho, adicionar exige `CREATE` e remover exige
+`DELETE`.
+
+!!! danger "A política cobre models, e só models"
+    O **SQL console**, a página de **logs** e a de **tasks** não consultam a
+    `accessPolicy`. Uma vez habilitados, qualquer operador que consegue entrar
+    chega a eles, seja qual for o papel — e o console lê as tabelas dos models que
+    você negou. Habilite-os só quando todo operador puder usá-los, ou monte um
+    segundo `makeAdminRouter` com `prefix` próprio e um `authBackend` que só deixe
+    entrar quem deve.
 
 !!! info "404 e 403 querem dizer coisas diferentes"
     Flag desligada responde **404** — aquela view não existe neste painel.
@@ -658,7 +674,10 @@ salvo num submit só que faz criação, edição e exclusão de uma vez.
 - Formset editável exige o model filho **registrado no mesmo site** e com
   `canEdit`; `canDelete` (no inline **e** no admin do filho) adiciona o checkbox
   de exclusão por linha.
-- A linha em branco com todos os campos vazios é ignorada — submeter o formset
+- A linha extra aparece quando o operador pode criar o filho e o formset tem toda
+  coluna que um filho novo exige; upload ou autocomplete obrigatório não cabe
+  nela, e aí o caminho é o botão **Add**.
+- Linha extra deixada como veio, com os defaults, é ignorada — submeter o formset
   sem preencher o extra não cria filho vazio.
 - Linha que falha na validação volta com o que o operador digitou e o erro por
   campo; as outras linhas do mesmo submit são gravadas.

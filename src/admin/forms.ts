@@ -44,6 +44,8 @@ export interface AdminFormField {
   autocompleteUrl: string | null;
   /** For an `autocomplete` widget, the label of the currently selected row. */
   displayLabel: string;
+  /** Show the value as text instead of a control: a stored key cannot change. */
+  locked?: boolean;
 }
 
 /** The outcome of parsing a submitted create/edit form. */
