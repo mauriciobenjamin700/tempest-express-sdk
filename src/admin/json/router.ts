@@ -21,6 +21,7 @@ import type { AdminJsonResource, AdminJsonSite } from "@/admin/json/site";
 import { JSONLogger } from "@/core";
 import { AppException } from "@/exceptions/base";
 import { NotFoundException } from "@/exceptions/http";
+import { DEFAULT_MAX_PAGE_SIZE } from "@/schemas/pagination";
 import { type RequestHandler, type Router, Router as createRouter } from "express";
 
 const logger = new JSONLogger("tempest_express_sdk.admin.json");
@@ -136,10 +137,8 @@ export function makeAdminJsonRouter(
       if (!PAGINATION_KEYS.has(key) && typeof value === "string") filters[key] = value;
     }
     const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1);
-    const pageSize = Math.max(
-      1,
-      Number.parseInt(String(req.query.pageSize ?? "20"), 10) || 20,
-    );
+    const asked = Number.parseInt(String(req.query.pageSize ?? "20"), 10) || 20;
+    const pageSize = Math.min(DEFAULT_MAX_PAGE_SIZE, Math.max(1, asked));
     res.json(await resource.list({ page, pageSize, filters }));
   });
 

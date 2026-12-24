@@ -19,7 +19,7 @@ const DEFAULT_PAGE_SIZE = 20;
  * Items a client may ask for in one page: the largest limit among the filters of the SDK,
  * the one of the delta-sync, so a client that loads a whole list at once goes on working.
  */
-const DEFAULT_MAX_PAGE_SIZE = 1000;
+export const DEFAULT_MAX_PAGE_SIZE = 1000;
 
 /** Options for {@link makePaginationFilterSchema}. */
 export interface PaginationFilterSchemaOptions {

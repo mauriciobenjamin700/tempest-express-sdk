@@ -80,7 +80,7 @@ const app = await createApp({
 |---|---|---|
 | `GET` | `/admin` | Brand + resource list |
 | `GET` | `/admin/:resource/_meta` | Fields + supported operations |
-| `GET` | `/admin/:resource` | Paginated list (`?page=&pageSize=` + filters) |
+| `GET` | `/admin/:resource` | Paginated list (`?page=&pageSize=` + filters); up to 1000 per page |
 | `GET` | `/admin/:resource/:id` | Detail (404 when absent) |
 | `POST` | `/admin/:resource` | Create (validates `createSchema`) |
 | `PATCH` | `/admin/:resource/:id` | Update (validates `updateSchema`; 404 when absent) |

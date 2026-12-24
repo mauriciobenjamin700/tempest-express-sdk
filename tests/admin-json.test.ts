@@ -97,6 +97,18 @@ describe("admin router", () => {
     expect(meta.operations.create).toBe(true);
   });
 
+  it("never asks a resource for more than 1000 rows", async () => {
+    for (const [asked, given] of [
+      ["1000000", 1000],
+      ["50", 50],
+      ["-5", 1],
+      ["many", 20],
+    ] as const) {
+      const response = await fetch(`${base}/admin/widgets?pageSize=${asked}`);
+      expect(((await response.json()) as { pageSize: number }).pageSize).toBe(given);
+    }
+  });
+
   it("does full CRUD", async () => {
     const list = (await (await json("/admin/widgets")).json()) as { total: number };
     expect(list.total).toBe(1);
