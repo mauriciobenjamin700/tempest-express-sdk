@@ -94,6 +94,7 @@ export class RedisSessionStore implements SessionStore {
     return count;
   }
 
+  /** List the live sessions of a user, dropping expired ones from the index. */
   async listByUser(userId: string): Promise<Session[]> {
     const ids = await this.run(this.client.sMembers(this.userKey(userId)));
     const sessions: Session[] = [];
@@ -101,7 +102,7 @@ export class RedisSessionStore implements SessionStore {
     for (const idHash of ids) {
       const raw = await this.run(this.client.get(this.key(idHash)));
       if (raw === null) {
-        await this.run(this.client.sRem(this.userKey(userId), idHash)); // prune stale index
+        await this.run(this.client.sRem(this.userKey(userId), idHash));
         continue;
       }
       const session = JSON.parse(raw) as Session;
