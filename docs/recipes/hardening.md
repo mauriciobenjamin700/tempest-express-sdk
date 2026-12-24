@@ -12,8 +12,9 @@ dependências externas.
 
 !!! tip "Ordem importa"
     Middlewares rodam na ordem em que você os registra. A ordem recomendada:
-    request-id → tracing → body-size → rate-limit → CSRF → idempotência → suas
-    rotas → handlers de erro (`registerExceptionHandlers`, sempre por último).
+    request-id → tracing → body-size → parsers → rate-limit → CSRF → autenticação →
+    idempotência → suas rotas → handlers de erro (`registerExceptionHandlers`, sempre por
+    último).
 
 ---
 
@@ -141,7 +142,7 @@ Métodos seguros (GET/HEAD/OPTIONS) sempre passam. A comparação é
 Um cliente que reenvia um POST com o mesmo `Idempotency-Key` recebe a **resposta
 original** de volta, sem efeito colateral duplicado (uma segunda cobrança, um
 segundo pedido). Só verbos mutáveis são elegíveis; a chave é escopada por
-`(método, path, key)`.
+`(método, path, usuário, key)`.
 
 ```ts
 import {
@@ -157,9 +158,30 @@ app.use(
 );
 ```
 
-A resposta replayada carrega `Idempotent-Replayed: true`. Só respostas `2xx` são
-cacheadas — erros continuam retentáveis. Em produção multi-réplica, use
-`RedisIdempotencyStore(client)`.
+A resposta replayada carrega `Idempotent-Replayed: true` e repete status, corpo e
+cabeçalhos da rota, menos os cookies. Só respostas `2xx` são guardadas — erros continuam
+retentáveis.
+
+| O cliente repete a chave… | Resposta |
+| --- | --- |
+| depois que a original terminou | a original, com `Idempotent-Replayed: true` |
+| enquanto a original ainda roda | **409** `IDEMPOTENCY_KEY_IN_USE` + `Retry-After` |
+| com outro corpo ou outra query string | **422** `IDEMPOTENCY_KEY_REUSED` |
+
+!!! warning "Monte depois da autenticação"
+    A chave pertence a quem pediu: `req.auth.sub`, ou `req.session.userId`. Se o
+    middleware roda antes de saber quem é, ele só devolve a resposta para o mesmo header
+    `Authorization` (ou `Cookie`), e um cliente que renovou o token entre as tentativas
+    recebe **422**. Se a sua identidade vem de outro lugar, diga qual é:
+    `scope: (req) => String(req.header("x-tenant"))`.
+
+A chave fica reservada enquanto a rota roda. Se o processo morrer no meio, a reserva cai
+em `reservationTtlSeconds` (60 por padrão): deixe esse valor acima da sua rota mais lenta.
+Um corpo acima de `maxBodyBytes` (5 MiB) é enviado, mas não guardado.
+
+Em produção multi-réplica, use `RedisIdempotencyStore(client)`. Um store seu precisa
+implementar `reserve` e `release` para barrar repetições simultâneas entre processos; sem
+eles, a reserva vale só dentro de cada um.
 
 ---
 
@@ -230,7 +252,7 @@ rótulo mantém a cardinalidade baixa (padrão de rota, não path com ids).
 | `rateLimitMiddleware` | abuso / força-bruta | `429` |
 | `bodySizeLimitMiddleware` | payloads gigantes | `413` |
 | `csrfMiddleware` | CSRF em auth por cookie | `403` |
-| `idempotencyMiddleware` | efeitos duplicados em retry | — (replay) |
+| `idempotencyMiddleware` | efeitos duplicados em retry | replay, `409` ou `422` |
 | `GracefulShutdown` | requests cortados no deploy | `503` |
 | `requestTracingMiddleware` | logs sem correlação | — |
 | `prometheusMiddleware` | falta de métricas por rota | — |

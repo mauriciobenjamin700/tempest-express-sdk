@@ -11,8 +11,8 @@ dependencies.
 
 !!! tip "Order matters"
     Middlewares run in the order you register them. Recommended order:
-    request-id → tracing → body-size → rate-limit → CSRF → idempotency → your
-    routes → error handlers (`registerExceptionHandlers`, always last).
+    request-id → tracing → body-size → parsers → rate-limit → CSRF → authentication →
+    idempotency → your routes → error handlers (`registerExceptionHandlers`, always last).
 
 ---
 
@@ -140,7 +140,7 @@ Safe methods (GET/HEAD/OPTIONS) always pass. The comparison is `timingSafeEqual`
 A client retrying a POST with the same `Idempotency-Key` gets the **original
 response** back, with no duplicate side effect (a second charge, a second
 order). Only mutating verbs are eligible; the key is scoped per
-`(method, path, key)`.
+`(method, path, user, key)`.
 
 ```ts
 import {
@@ -156,9 +156,30 @@ app.use(
 );
 ```
 
-The replayed response carries `Idempotent-Replayed: true`. Only `2xx` responses
-are cached — errors stay retryable. In multi-replica production, use
-`RedisIdempotencyStore(client)`.
+The replayed response carries `Idempotent-Replayed: true` and repeats the route's status,
+body and headers, except for cookies. Only `2xx` responses are kept — errors stay
+retryable.
+
+| The client repeats the key… | Answer |
+| --- | --- |
+| after the original finished | the original, with `Idempotent-Replayed: true` |
+| while the original is still running | **409** `IDEMPOTENCY_KEY_IN_USE` + `Retry-After` |
+| with another body or query string | **422** `IDEMPOTENCY_KEY_REUSED` |
+
+!!! warning "Mount it after authentication"
+    A key belongs to whoever sent it: `req.auth.sub`, or `req.session.userId`. When the
+    middleware runs before that is known, it only gives the response back to the same
+    `Authorization` (or `Cookie`) header, and a client that refreshed its token between
+    attempts gets a **422**. If your identity comes from somewhere else, say where:
+    `scope: (req) => String(req.header("x-tenant"))`.
+
+The key stays reserved while the route runs. If the process dies halfway, the reservation
+lapses after `reservationTtlSeconds` (60 by default): keep it above your slowest route. A
+body over `maxBodyBytes` (5 MiB) is sent, but not kept.
+
+In multi-replica production, use `RedisIdempotencyStore(client)`. A store of your own has
+to implement `reserve` and `release` to stop simultaneous repeats across processes;
+without them, the reservation holds only inside each one.
 
 ---
 
@@ -229,7 +250,7 @@ the label keeps cardinality bounded (the route pattern, not the id-laden path).
 | `rateLimitMiddleware` | abuse / brute force | `429` |
 | `bodySizeLimitMiddleware` | oversize payloads | `413` |
 | `csrfMiddleware` | CSRF on cookie auth | `403` |
-| `idempotencyMiddleware` | duplicate effects on retry | — (replay) |
+| `idempotencyMiddleware` | duplicate effects on retry | replay, `409` or `422` |
 | `GracefulShutdown` | requests cut on deploy | `503` |
 | `requestTracingMiddleware` | uncorrelated logs | — |
 | `prometheusMiddleware` | missing per-route metrics | — |
