@@ -125,7 +125,7 @@
     "nodemailer": "^11.1.0",
     "redoc": "^2.5.0",
     "tempest-db-js": "^0.11.1",
-    "tsup": "^8.3.0",
+    "tsup": "^9.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.0",
     "vitest": "^5.1.2",
