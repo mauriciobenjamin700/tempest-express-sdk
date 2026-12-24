@@ -230,7 +230,7 @@ process.on("SIGTERM", async () => {
 `createApp` already installs `requestIdMiddleware`: it reads/generates an
 `X-Request-ID` (validated against CRLF injection), echoes it on the response and
 exposes it via `getRequestId()`. Add `requestTracingMiddleware` for one
-structured log line per request (method, path, status, duration, request-id):
+structured log line per request (method, path, route, status, duration, request-id):
 
 ```ts
 import { requestTracingMiddleware } from "tempest-express-sdk";
@@ -238,12 +238,16 @@ import { requestTracingMiddleware } from "tempest-express-sdk";
 app.use(requestTracingMiddleware({ exemptPaths: ["/health"] }));
 ```
 
+`path` is the path requested, without the query string (`/users/42`); `route` is the
+pattern that answered it (`/users/:id`), good for grouping.
+
 ---
 
 ## 7. Per-request metrics (Prometheus)
 
 Complements the system `/metrics` (`makeMetricsRouter`) with **per-request**
-instrumentation: a counter labelled by method/status and a latency histogram.
+instrumentation: a counter labelled by method/status and a latency histogram by
+method/route.
 
 ```ts
 import { prometheusMiddleware } from "tempest-express-sdk";
@@ -255,8 +259,18 @@ app.get("/metrics", (_req, res) => res.type("text/plain").send(metrics.render())
 
 `metrics.render()` returns Prometheus text:
 `http_requests_total{method,status}` and
-`http_request_duration_seconds_{bucket,sum,count}`. Using `req.route?.path` as
-the label keeps cardinality bounded (the route pattern, not the id-laden path).
+`http_request_duration_seconds_{bucket,sum,count}{method,route}`.
+
+The `route` label never carries values from the client, so its cardinality is bounded by
+the routes you wrote:
+
+| Who answered | `route` |
+| --- | --- |
+| `router.get("/:id")` mounted at `/users` | `/users/:id` |
+| a middleware mounted at `/static` | `/static` |
+| nobody (404) | `(unmatched)` |
+
+Register the middleware on the app, before the routers.
 
 ---
 

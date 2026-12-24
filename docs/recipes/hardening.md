@@ -232,7 +232,7 @@ process.on("SIGTERM", async () => {
 `createApp` já instala o `requestIdMiddleware`: lê/gera um `X-Request-ID` (com
 validação contra CRLF injection), ecoa na resposta e o expõe via
 `getRequestId()`. Some `requestTracingMiddleware` para uma linha de log
-estruturada por request (método, path, status, duração, request-id):
+estruturada por request (método, path, rota, status, duração, request-id):
 
 ```ts
 import { requestTracingMiddleware } from "tempest-express-sdk";
@@ -240,13 +240,16 @@ import { requestTracingMiddleware } from "tempest-express-sdk";
 app.use(requestTracingMiddleware({ exemptPaths: ["/health"] }));
 ```
 
+`path` é o caminho pedido, sem a query string (`/users/42`); `route` é o padrão que
+respondeu (`/users/:id`), bom para agrupar.
+
 ---
 
 ## 7. Métricas por request (Prometheus)
 
 Complementa o `/metrics` de sistema (`makeMetricsRouter`) com instrumentação
 **por request**: um contador rotulado por método/status e um histograma de
-latência.
+latência por método/rota.
 
 ```ts
 import { prometheusMiddleware } from "tempest-express-sdk";
@@ -257,8 +260,18 @@ app.get("/metrics", (_req, res) => res.type("text/plain").send(metrics.render())
 ```
 
 `metrics.render()` devolve texto Prometheus: `http_requests_total{method,status}`
-e `http_request_duration_seconds_{bucket,sum,count}`. Use `req.route?.path` como
-rótulo mantém a cardinalidade baixa (padrão de rota, não path com ids).
+e `http_request_duration_seconds_{bucket,sum,count}{method,route}`.
+
+O rótulo `route` nunca leva valores vindos do cliente, então a cardinalidade fica limitada
+às rotas que você escreveu:
+
+| Quem respondeu | `route` |
+| --- | --- |
+| `router.get("/:id")` montado em `/users` | `/users/:id` |
+| um middleware montado em `/static` | `/static` |
+| ninguém (404) | `(unmatched)` |
+
+Registre o middleware no app, antes dos routers.
 
 ---
 
