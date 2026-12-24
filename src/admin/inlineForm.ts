@@ -11,7 +11,7 @@ import type { AdminInline } from "@/admin/inlines";
 
 /** One row of a formset, as it has to be rendered. */
 export interface InlineRow {
-  /** Row key — a child identity, or `new<n>` for an added row. */
+  /** Row key — {@link storedRowKey} of a child, or `new<n>` for an added row. */
   key: string;
   /** The stored child, or `null` for an added row. */
   stored: Record<string, unknown> | null;
@@ -24,6 +24,9 @@ export interface InlineRow {
 /** Keys of rows that do not exist yet. */
 const NEW_ROW_KEY = /^new\d+$/;
 
+/** Marks a key as a child's identity, when the identity alone would not tell. */
+const IDENTITY_MARK = "id:";
+
 /**
  * Tell whether a submitted row is one being added.
  *
@@ -32,6 +35,33 @@ const NEW_ROW_KEY = /^new\d+$/;
  */
 export function isNewRowKey(key: string): boolean {
   return NEW_ROW_KEY.test(key);
+}
+
+/**
+ * Build the row key of a stored child.
+ *
+ * It is the identity itself, except for one that reads as another kind of key: a
+ * child called `new1` would be taken for an added row, and its edits would create a
+ * second child. That one is marked, and so is one that starts with the mark.
+ *
+ * @param identity - The value of the child's identity column.
+ * @returns The key, which {@link storedIdentity} reads back.
+ */
+export function storedRowKey(identity: unknown): string {
+  const text = String(identity);
+  return isNewRowKey(text) || text.startsWith(IDENTITY_MARK)
+    ? `${IDENTITY_MARK}${text}`
+    : text;
+}
+
+/**
+ * Read the identity out of a stored child's row key.
+ *
+ * @param key - A key that is not {@link isNewRowKey}.
+ * @returns The identity.
+ */
+export function storedIdentity(key: string): string {
+  return key.startsWith(IDENTITY_MARK) ? key.slice(IDENTITY_MARK.length) : key;
 }
 
 /**

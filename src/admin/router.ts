@@ -73,6 +73,8 @@ import {
   isBlankRow,
   isNewRowKey,
   nextNewRowKey,
+  storedIdentity,
+  storedRowKey,
 } from "@/admin/inlineForm";
 import type { AdminInline } from "@/admin/inlines";
 import {
@@ -1781,7 +1783,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
        * @returns The owned row, or `null`.
        */
       const owned = async (key: string): Promise<Record<string, unknown> | null> => {
-        const row = await findRow(childAdmin, state.dbSession, key);
+        const row = await findRow(childAdmin, state.dbSession, storedIdentity(key));
         return row !== null && String(row[inline.fkField]) === String(parentId)
           ? row
           : null;
@@ -2021,7 +2023,7 @@ export function makeAdminRouter(site: AdminSite, options: AdminRouterOptions): R
         rejected?.inline === inline ? rejected.rows.map((row) => [row.key, row]) : [],
       );
       const rows: InlineRow[] = shown.map((stored) => {
-        const key = String(stored[childAdmin.identityField]);
+        const key = storedRowKey(stored[childAdmin.identityField]);
         const typed = failed.get(key);
         failed.delete(key);
         return typed ?? { key, stored };

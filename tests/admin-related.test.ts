@@ -129,7 +129,12 @@ beforeAll(async () => {
               label: "Received",
               editable: true,
             }),
-            adminInline({ model: RateModel, fkField: "orderId", editable: true }),
+            adminInline({
+              model: RateModel,
+              fkField: "orderId",
+              editable: true,
+              canDelete: true,
+            }),
           ],
         }),
       );
@@ -420,6 +425,35 @@ describe("the rows of a formset", () => {
     const response = await save("rate", { [`row.${code}.label`]: "new" });
     expect(response.status).toBe(302);
     expect(await panel.rows(RateModel).first({ code })).toMatchObject({ label: "new" });
+  });
+
+  it("are never taken for an added row, whatever their identity says", async () => {
+    const rates = panel.rows(RateModel);
+    const codes = ["new1", "id:new1", "id:x"];
+    for (const code of codes) await rates.create({ orderId, code, label: "old" });
+    const form = controls(await root.page(order()));
+    const nameOf = (code: string): string => {
+      const own = Object.keys(form).find((name) => form[name]?.value === code) ?? "";
+      return own.replace(/\.code$/, "");
+    };
+    expect(new Set(codes.map(nameOf)).size).toBe(codes.length);
+
+    const added = Object.keys(form).find((name) => /^row\.new\d+\.label$/.test(name));
+    const saved = await save("rate", {
+      ...Object.fromEntries(codes.map((code) => [`${nameOf(code)}.label`, `is ${code}`])),
+      [String(added)]: "fresh",
+      [String(added).replace("label", "code")]: "fresh",
+    });
+    expect(saved.status).toBe(302);
+    for (const code of [...codes, "fresh"]) {
+      const label = code === "fresh" ? "fresh" : `is ${code}`;
+      expect(await rates.first({ code }), code).toMatchObject({ label });
+    }
+
+    const removed = await save("rate", { [`${nameOf("new1")}.__delete`]: "on" });
+    expect(removed.status).toBe(302);
+    expect(await rates.first({ code: "new1" })).toBeNull();
+    expect(await rates.first({ code: "id:new1" })).not.toBeNull();
   });
 
   it("go to the right side when two inlines share a child model", async () => {
