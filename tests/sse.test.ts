@@ -201,7 +201,8 @@ describe("sseResponse", () => {
     const port = await feed(broker);
     const response = await fetch(`http://127.0.0.1:${port}/feed`);
     const line = "x".repeat(100_000);
-    for (let index = 0; index < 30; index += 1) broker.publish("feed", `${index}:${line}`);
+    for (let index = 0; index < 30; index += 1)
+      broker.publish("feed", `${index}:${line}`);
     let received = "";
     const decoder = new TextDecoder();
     for await (const chunk of response.body ?? []) {

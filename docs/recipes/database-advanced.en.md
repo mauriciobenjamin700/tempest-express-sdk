@@ -183,7 +183,7 @@ const engine = new AsyncEngine(timed, "sqlite");
 ## 6. Database backup
 
 `backupDatabase` detects the dialect from the URL: `pg_dump` for Postgres (needs
-the binary on `PATH`), a file copy for SQLite.
+the binary on `PATH`), `VACUUM INTO` for SQLite.
 
 ```ts
 import { backupDatabase } from "tempest-express-sdk";
@@ -196,7 +196,19 @@ await backupDatabase(
 );
 ```
 
-In-memory SQLite throws (nothing to copy).
+You can back up while the service is running: SQLite includes what is still in the
+`-wal` file, which a copy of the file would miss. The backup only takes the place of the
+previous one when it is complete.
+
+The Postgres password goes to `pg_dump` through its environment, never through the
+arguments, which any user of the machine can list. It does not show up in the errors
+either.
+
+In-memory SQLite throws (nothing to copy), and so does a file that does not exist.
+
+!!! note "The path is the one the engine uses"
+    `sqlite://./app.db` and `sqlite:///app.db` are **relative** to the current directory.
+    An absolute path has four slashes: `sqlite:////var/lib/app.db`.
 
 ## Recap
 
