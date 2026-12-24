@@ -1,3 +1,4 @@
+import { exportRows } from "@/admin/exportRows";
 import { AdminModel, BaseModel, Model, adminInline, column } from "@/index";
 import { type AsyncDriver, BaseRepository } from "tempest-db-js";
 import {
@@ -211,6 +212,46 @@ describe("an export", () => {
       const sorted = [...column].sort();
       expect(column, dir).toEqual(dir === "asc" ? sorted : sorted.reverse());
     }
+  });
+
+  it("follows how each database places and compares the sorted values", async () => {
+    class ReadingModel extends BaseModel {
+      static override tablename = "reading";
+      level = column.integer();
+      ratio = column.real().notNull();
+    }
+
+    /** What an export asks a database for: page sizes, and which nulls first. */
+    async function asked(dialectName: string, orderBy: string): Promise<unknown[]> {
+      const calls: unknown[] = [];
+      const admin = new AdminModel({ model: ReadingModel });
+      vi.spyOn(admin, "repository").mockReturnValue({
+        cursorPaginate: async (filter: { limit: number; orderBy?: string }) => {
+          calls.push([filter.limit, filter.orderBy ?? "nulls"]);
+          return { items: [], nextCursor: null };
+        },
+      } as never);
+      const query = { where: undefined, orderBy, ascending: true };
+      for await (const rows of exportRows(admin, { dialectName } as never, query, 5000)) {
+        calls.push(rows);
+      }
+      return calls;
+    }
+
+    expect(await asked("sqlite", "level")).toEqual([
+      [500, "nulls"],
+      [500, "level"],
+    ]);
+    expect(await asked("mysql", "level")).toEqual([
+      [500, "nulls"],
+      [500, "level"],
+    ]);
+    expect(await asked("postgresql", "level")).toEqual([
+      [500, "level"],
+      [500, "nulls"],
+    ]);
+    expect(await asked("postgresql", "ratio")).toEqual([[500, "ratio"]]);
+    expect(await asked("mysql", "ratio")).toEqual([[5000, "ratio"]]);
   });
 
   it("is still a document when there is nothing in it", async () => {
