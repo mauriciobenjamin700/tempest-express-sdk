@@ -53,6 +53,8 @@ fora do ar, chave errada). Depois disso a assinatura se cuida sozinha até você
 
 - conexão perdida (um deploy do gateway, por exemplo) é refeita com esperas crescentes, de
   `reconnectDelayMs` (1000) até 30 segundos, e o log avisa;
+- conexão que morre sem fechar (a máquina caiu, a rede sumiu) é percebida por um ping a
+  cada `pingIntervalMs` (30000): sem resposta até o seguinte, ela é cortada e refeita;
 - um handler que lança vai para o log, com o id da mensagem, e as próximas continuam
   chegando.
 

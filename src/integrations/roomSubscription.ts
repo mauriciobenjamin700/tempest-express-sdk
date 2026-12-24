@@ -2,8 +2,10 @@
  * A gateway room subscription that outlives its connection.
  *
  * A gateway closes its sockets on every deploy. The application subscribed once and
- * expects messages until it unsubscribes, so losing the connection is handled here. Not
- * exported from the package.
+ * expects messages until it unsubscribes, so losing the connection is handled here,
+ * including the loss nobody announces: when the machine or the network in between dies,
+ * no close arrives and the socket would look open for hours. Not exported from the
+ * package.
  */
 
 import { JSONLogger } from "@/core";
@@ -24,12 +26,15 @@ export interface RoomSubscriptionOptions {
   onFrame: (frame: string) => void;
   /** First wait before reconnecting; it doubles up to 30 s. */
   delayMs: number;
+  /** Time between pings, and the time to answer one. `0` sends none. */
+  pingIntervalMs: number;
 }
 
 /** Keeps one room subscribed until told to stop. */
 export class RoomSubscription {
   private socket: WebSocket | null = null;
   private timer: NodeJS.Timeout | undefined;
+  private pingTimer: NodeJS.Timeout | undefined;
   private attempt = 0;
   private stopped = false;
 
@@ -54,6 +59,7 @@ export class RoomSubscription {
       socket.on("open", () => {
         openedAt = Date.now();
         socket.send(JSON.stringify({ action: "subscribe", room: this.options.room }));
+        this.keepChecking(socket);
         resolve();
       });
       socket.on("message", (frame) => this.options.onFrame(String(frame)));
@@ -61,10 +67,36 @@ export class RoomSubscription {
         failure = error;
       });
       socket.on("close", (code) => {
+        clearInterval(this.pingTimer);
         if (openedAt === null) reject(failure);
         else if (!this.stopped) this.lost(code, Date.now() - openedAt);
       });
     });
+  }
+
+  /**
+   * Ping the gateway, and cut a connection that let a whole interval pass without a
+   * pong or a message. Cutting it raises `close`, which reconnects.
+   *
+   * The timer does not hold the process; the socket already does.
+   */
+  private keepChecking(socket: WebSocket): void {
+    if (this.options.pingIntervalMs <= 0) return;
+    let answered = true;
+    const heard = (): void => {
+      answered = true;
+    };
+    socket.on("pong", heard);
+    socket.on("message", heard);
+    this.pingTimer = setInterval(() => {
+      if (!answered) {
+        socket.terminate();
+        return;
+      }
+      answered = false;
+      socket.ping();
+    }, this.options.pingIntervalMs);
+    this.pingTimer.unref();
   }
 
   /**
@@ -82,7 +114,12 @@ export class RoomSubscription {
     this.reconnectLater();
   }
 
-  /** Try again after a wait that doubles, with jitter so clients do not come at once. */
+  /**
+   * Try again after a wait that doubles, with jitter so clients do not come at once.
+   *
+   * This timer holds the process on purpose: with the socket gone it may be the only
+   * thing left, and a worker that just listens would exit while the gateway restarts.
+   */
   private reconnectLater(): void {
     const ceiling = Math.min(MAX_DELAY_MS, this.options.delayMs * 2 ** this.attempt);
     this.attempt += 1;
@@ -111,6 +148,7 @@ export class RoomSubscription {
   async stop(): Promise<void> {
     this.stopped = true;
     clearTimeout(this.timer);
+    clearInterval(this.pingTimer);
     const socket = this.socket;
     this.socket = null;
     if (socket === null) return;

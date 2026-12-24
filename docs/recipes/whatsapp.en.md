@@ -53,6 +53,9 @@ call `unsubscribe()`:
 
 - a lost connection (a gateway deploy, for instance) is restored with growing waits, from
   `reconnectDelayMs` (1000) up to 30 seconds, and the log says so;
+- a connection that dies without closing (the machine went down, the network vanished) is
+  noticed by a ping every `pingIntervalMs` (30000): with no answer by the next one, it is
+  cut and restored;
 - a handler that throws goes to the log, with the message id, and the next ones keep
   arriving.
 

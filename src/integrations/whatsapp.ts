@@ -37,6 +37,12 @@ export interface WhatsAppProviderOptions {
    * with each attempt, up to 30 seconds.
    */
   reconnectDelayMs?: number;
+  /**
+   * Time between the pings that check a subscription, in ms. Default 30000. A gateway
+   * that lets one pass without an answer is taken for dead, and the subscription is
+   * restored. `0` turns the check off.
+   */
+  pingIntervalMs?: number;
 }
 
 /** Route suffix per media kind. */
@@ -60,6 +66,7 @@ export class WhatsAppProvider implements MessagingProvider {
   private readonly wsUrl: string;
   private readonly timeoutMs: number;
   private readonly reconnectDelayMs: number;
+  private readonly pingIntervalMs: number;
 
   /**
    * @param options - Base URL, API key and optional WebSocket URL.
@@ -69,6 +76,7 @@ export class WhatsAppProvider implements MessagingProvider {
     this.wsUrl = options.wsUrl ?? deriveWsUrl(options.baseUrl);
     this.timeoutMs = options.timeoutMs ?? 15000;
     this.reconnectDelayMs = options.reconnectDelayMs ?? 1000;
+    this.pingIntervalMs = options.pingIntervalMs ?? 30_000;
     this.http = new HTTPClient({
       baseUrl: options.baseUrl.replace(/\/$/, ""),
       defaultHeaders: { "x-api-key": options.apiKey, "content-type": "application/json" },
@@ -202,6 +210,7 @@ export class WhatsAppProvider implements MessagingProvider {
         }),
       room,
       delayMs: this.reconnectDelayMs,
+      pingIntervalMs: this.pingIntervalMs,
       onFrame: (frame) => {
         const message = parseMessageFrame(frame);
         if (message !== null) void deliver("whatsapp", handler, message);

@@ -60,13 +60,24 @@ async function api(configure: (app: Express) => void): Promise<string> {
 class Gateway {
   readonly sockets: WebSocket[] = [];
   readonly rooms: string[] = [];
+  pings = 0;
+  /** Whether it answers pings; a dead peer does not. */
+  alive = true;
   private server: WebSocketServer | null = null;
   port = 0;
 
   async open(): Promise<void> {
-    const server = new WebSocketServer({ port: this.port, host: "127.0.0.1" });
+    const server = new WebSocketServer({
+      port: this.port,
+      host: "127.0.0.1",
+      autoPong: false,
+    });
     server.on("connection", (socket) => {
       this.sockets.push(socket);
+      socket.on("ping", () => {
+        this.pings += 1;
+        if (this.alive) socket.pong();
+      });
       socket.on("message", (raw) => {
         const frame = JSON.parse(String(raw)) as { action: string; room: string };
         this.rooms.push(`${frame.action}:${frame.room}`);
@@ -193,6 +204,68 @@ describe("WhatsAppProvider.onMessage", () => {
     await gateway.open();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(gateway.sockets).toHaveLength(1);
+  });
+});
+
+describe("a WhatsApp gateway that dies without closing", () => {
+  let gateway: Gateway;
+  let stop: () => Promise<void>;
+
+  const subscribe = async (
+    options: { pingIntervalMs?: number } = { pingIntervalMs: 20 },
+  ): Promise<void> => {
+    stop = await new WhatsAppProvider({
+      baseUrl: `http://127.0.0.1:${gateway.port}`,
+      apiKey: "k",
+      reconnectDelayMs: 10,
+      ...options,
+    }).onMessage(() => {});
+  };
+
+  beforeEach(async () => {
+    gateway = new Gateway();
+    await gateway.open();
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await stop();
+    await gateway.close();
+  });
+
+  it("is noticed, and the subscription restored", async () => {
+    await subscribe();
+    await vi.waitFor(() => expect(gateway.pings).toBeGreaterThan(3));
+    expect(gateway.sockets).toHaveLength(1);
+    expect(problems()).toEqual([]);
+    gateway.alive = false;
+    await vi.waitFor(() => expect(gateway.sockets.length).toBeGreaterThan(1));
+    gateway.alive = true;
+    await vi.waitFor(() => expect(gateway.rooms.at(-1)).toBe("subscribe:*"));
+    expect(problems()[0]).toMatch(/lost/);
+  });
+
+  it("is not pinged after unsubscribing, nor by a timer that holds the process", async () => {
+    const setInterval = vi.spyOn(globalThis, "setInterval");
+    await subscribe();
+    const timer = setInterval.mock.results[0]?.value as NodeJS.Timeout;
+    expect(timer.hasRef()).toBe(false);
+    await vi.waitFor(() => expect(gateway.pings).toBeGreaterThan(0));
+    await stop();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const { pings } = gateway;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(gateway.pings).toBe(pings);
+    expect(gateway.sockets).toHaveLength(1);
+  });
+
+  it("is pinged every 30 seconds unless told otherwise, or never", async () => {
+    const setInterval = vi.spyOn(globalThis, "setInterval");
+    await subscribe({});
+    await stop();
+    expect(setInterval.mock.calls.map(([, delay]) => delay)).toEqual([30_000]);
+    await subscribe({ pingIntervalMs: 0 });
+    expect(setInterval).toHaveBeenCalledTimes(1);
   });
 });
 
