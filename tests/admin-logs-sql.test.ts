@@ -180,6 +180,13 @@ describe("logs page", () => {
     expect(html).toContain("tempest-log-badge--error");
   });
 
+  it("carries the classes the narrow-screen layout is written for", async () => {
+    const html = await (await call("/admin/logs")).text();
+    for (const name of ["table", "ts", "logger", "msg"]) {
+      expect(html).toMatch(new RegExp(`class="[^"]*tempest-admin-logs__${name}"`));
+    }
+  });
+
   it("filters by source and by search term", async () => {
     const errors = await (await call("/admin/logs?source=error")).text();
     expect(errors).toContain("2 records.");

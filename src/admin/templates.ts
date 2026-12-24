@@ -1162,9 +1162,9 @@ export function renderLogsPage(context: AdminRenderContext, view: AdminLogsView)
                   }<pre>${escapeHtml(row.stack)}</pre></details>`;
             return `<tr>
         <td data-label="Level"><span class="tempest-log-badge tempest-log-badge--${escapeHtml(row.level)}">${escapeHtml(row.level)}</span></td>
-        <td data-label="When">${escapeHtml(row.timestamp)}</td>
-        <td data-label="Logger">${escapeHtml(row.logger)}</td>
-        <td data-label="Message">${message}</td>
+        <td data-label="When" class="tempest-admin-logs__ts">${escapeHtml(row.timestamp)}</td>
+        <td data-label="Logger" class="tempest-admin-logs__logger">${escapeHtml(row.logger)}</td>
+        <td data-label="Message" class="tempest-admin-logs__msg">${message}</td>
       </tr>`;
           })
           .join("")
@@ -1187,7 +1187,7 @@ export function renderLogsPage(context: AdminRenderContext, view: AdminLogsView)
     </div>
   </div>
   <div class="tempest-admin-table-wrap">
-    <table class="tempest-admin-list__table">
+    <table class="tempest-admin-list__table tempest-admin-logs__table">
       <thead><tr><th>Level</th><th>When</th><th>Logger</th><th>Message</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
