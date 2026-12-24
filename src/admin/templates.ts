@@ -462,7 +462,7 @@ export interface AdminListView {
    * the ordering. A `GET` form replaces the whole query string, so anything left
    * out of it is lost when the operator clicks Apply.
    */
-  carried: Record<string, string>;
+  carried?: Record<string, string>;
   /** Sort state per column key. */
   sort: Record<string, AdminSortView>;
   /** URL of the create form, or `null` when creation is disabled. */
@@ -583,7 +583,7 @@ export function renderListPage(context: AdminRenderContext, view: AdminListView)
     <form method="get" class="tempest-admin-list__filters">
       ${view.searchable ? `<input type="search" name="q" value="${escapeHtml(view.searchValue)}" placeholder="Search…" aria-label="Search">` : ""}
       ${view.filters.map(renderFilter).join("")}
-      ${Object.entries(view.carried)
+      ${Object.entries(view.carried ?? {})
         .map(
           ([name, value]) =>
             `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`,
