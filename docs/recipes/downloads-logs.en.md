@@ -99,6 +99,10 @@ app.use(
 `warning` / `error` / `500`. Returns `{ items, total, page, pageSize, pages }`;
 pair with `logEntrySchema` to type each item.
 
+`source=all` merges the files into one timeline, by the date in each record's
+`timestamp` field. A record without a `timestamp` stays next to the one before it
+in its file.
+
 ---
 
 ## Recap

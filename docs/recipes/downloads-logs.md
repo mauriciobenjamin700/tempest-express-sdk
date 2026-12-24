@@ -98,6 +98,10 @@ app.use(
 `warning` / `error` / `500`. Devolve `{ items, total, page, pageSize, pages }`;
 combine com `logEntrySchema` para tipar cada item.
 
+`source=all` junta os arquivos numa linha do tempo só, pela data do campo
+`timestamp` de cada registro. Um registro sem `timestamp` fica ao lado do vizinho
+que está antes dele no arquivo.
+
 ---
 
 ## Recapitulando
