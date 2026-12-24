@@ -22,7 +22,7 @@
 
 import { DEFAULT_PREFETCH } from "@/queue/rabbit";
 import { z } from "@/schemas/base";
-import { looseBoolean } from "@/schemas/fields";
+import { looseBoolean, optionalLooseBoolean } from "@/schemas/fields";
 import { DEFAULT_MAX_MESSAGE_BYTES } from "@/websockets/attach";
 
 /**
@@ -121,16 +121,7 @@ export const minioSettingsShape = {
   MINIO_REGION: z.string().default("us-east-1"),
   MINIO_DEFAULT_BUCKET: z.string().default("uploads"),
   MINIO_PUBLIC_ENDPOINT: z.string().optional(),
-  MINIO_PUBLIC_SECURE: z
-    .union([z.boolean(), z.string()])
-    .optional()
-    .transform((value) =>
-      value === undefined
-        ? undefined
-        : typeof value === "boolean"
-          ? value
-          : ["true", "1", "yes", "on"].includes(value.trim().toLowerCase()),
-    ),
+  MINIO_PUBLIC_SECURE: optionalLooseBoolean(),
 } as const;
 
 /** Web Push (VAPID) settings. */
