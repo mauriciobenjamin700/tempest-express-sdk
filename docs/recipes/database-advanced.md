@@ -82,6 +82,31 @@ await relay.run(1000); // drena a cada 1s; relay.stop() encerra
 Falhas incrementam `attempts` e reagendam com backoff (`availableAt`); após
 `maxAttempts` a linha vira `failed` com o `lastError`.
 
+Dá para rodar um relay em cada réplica do serviço. O relay **reserva** cada evento antes
+de publicar, então os outros não mexem nele. Se ele morrer no meio, o evento volta depois
+de `leaseMs` (5 minutos por padrão) e outro relay publica:
+
+```ts
+new OutboxRelay(repository, publish, { leaseMs: 60_000 });
+```
+
+!!! tip "O `leaseMs` precisa ser maior que a publicação mais lenta"
+    Quando o `publish` demora mais que o `leaseMs`, outro relay entende que o primeiro
+    morreu, e o evento sai duas vezes.
+
+Para encerrar, espere a promise do `run` antes de fechar o engine. Ela resolve quando a
+passada atual termina:
+
+```ts hl_lines="4-5"
+const running = relay.run(1000);
+
+process.on("SIGTERM", async () => {
+  relay.stop();
+  await running;
+  await engine.close();
+});
+```
+
 ---
 
 ## 3. Trilha de auditoria

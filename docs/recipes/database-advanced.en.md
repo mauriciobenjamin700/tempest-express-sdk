@@ -83,6 +83,31 @@ await relay.run(1000); // drains every 1s; relay.stop() ends it
 Failures increment `attempts` and reschedule with backoff (`availableAt`); after
 `maxAttempts` the row becomes `failed` with the `lastError`.
 
+You can run one relay in each replica of the service. A relay **takes** each event before
+publishing it, so the others leave it alone. If it dies halfway, the event comes back after
+`leaseMs` (5 minutes by default) and another relay publishes it:
+
+```ts
+new OutboxRelay(repository, publish, { leaseMs: 60_000 });
+```
+
+!!! tip "Make the lease longer than the slowest publish"
+    When `publish` takes longer than `leaseMs`, another relay presumes the first one is
+    dead and the event goes out twice.
+
+To shut down, wait for the promise of `run` before closing the engine. It settles when the
+current pass is over:
+
+```ts hl_lines="4-5"
+const running = relay.run(1000);
+
+process.on("SIGTERM", async () => {
+  relay.stop();
+  await running;
+  await engine.close();
+});
+```
+
 ---
 
 ## 3. Audit trail

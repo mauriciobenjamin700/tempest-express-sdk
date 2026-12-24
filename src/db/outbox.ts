@@ -7,6 +7,7 @@
  * them with at-least-once delivery, retrying failures with a backoff.
  */
 
+import { setTimeout as sleep } from "node:timers/promises";
 import { JSONLogger } from "@/core";
 import { BaseModel } from "@/db/model";
 import type { BaseRepository, InferModel, ModelClass } from "tempest-db-js";
@@ -51,16 +52,38 @@ export type OutboxPublisher = (
   payload: Record<string, unknown>,
 ) => Promise<void>;
 
+/** How long a relay keeps an event to itself: five minutes, as in `tempest-db-js`. */
+const DEFAULT_LEASE_MS = 300_000;
+
 /** Options for {@link OutboxRelay}. */
 export interface OutboxRelayOptions {
   /** Max rows to drain per pass. Default `100`. */
   batchSize?: number;
   /** Base backoff (seconds) between retries; scaled by attempt count. Default `30`. */
   retryBackoffSeconds?: number;
+  /**
+   * How long (ms) a relay has to publish an event it took, before another relay may take
+   * it. Default 5 minutes.
+   *
+   * A relay that dies while publishing reports nothing, so its event comes back after this
+   * long. Make it longer than the slowest publish, or a slow one goes out twice.
+   */
+  leaseMs?: number;
+}
+
+/** One {@link OutboxRelay.run} loop. */
+interface RelayLoop {
+  /** Ends the loop, waking it when it is between two passes. */
+  readonly controller: AbortController;
+  /** Settles when the last pass is over. */
+  readonly finished: Promise<void>;
 }
 
 /**
  * Polls a `BaseOutboxModel` table and publishes pending events with retries.
+ *
+ * Several relays may run at once, one in each replica of the service: a relay takes each
+ * event before it publishes it, so the others leave it alone.
  *
  * @typeParam C - the concrete outbox model class.
  */
@@ -68,12 +91,13 @@ export class OutboxRelay<C extends ModelClass> {
   private readonly logger = new JSONLogger("tempest_express_sdk.db.outbox");
   private readonly batchSize: number;
   private readonly retryBackoffSeconds: number;
-  private running = false;
+  private readonly leaseMs: number;
+  private loop: RelayLoop | null = null;
 
   /**
    * @param repository - Repository over the outbox model.
    * @param publish - Callback that delivers one event to the broker.
-   * @param options - Batch size and retry backoff.
+   * @param options - Batch size, retry backoff and lease.
    */
   constructor(
     private readonly repository: BaseRepository<C>,
@@ -82,23 +106,28 @@ export class OutboxRelay<C extends ModelClass> {
   ) {
     this.batchSize = options.batchSize ?? 100;
     this.retryBackoffSeconds = options.retryBackoffSeconds ?? 30;
+    this.leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
   }
 
   /**
-   * Deliver one batch of due pending events.
+   * Deliver one batch of due pending events, oldest first.
    *
    * @param now - The current time (injectable for tests). Defaults to `new Date()`.
    * @returns The number of events successfully delivered.
    */
   async drainOnce(now: Date = new Date()): Promise<number> {
-    // `list` has no LIMIT; fetch the due pending rows and process a batch.
-    const due = (await this.repository.list({
-      status: OutboxStatus.PENDING,
-      availableAt: { lte: now },
-    } as never)) as Array<InferModel<C> & Record<string, unknown>>;
+    const startedAt = Date.now();
+    const due = await this.repository.cursorPaginate({
+      limit: this.batchSize,
+      orderBy: "createdAt" as never,
+      ascending: true,
+      filters: { status: OutboxStatus.PENDING, availableAt: { lte: now } } as never,
+    });
 
     let delivered = 0;
-    for (const event of due.slice(0, this.batchSize)) {
+    for (const event of due.items as Array<InferModel<C> & Record<string, unknown>>) {
+      const elapsedMs = Date.now() - startedAt;
+      if (!(await this.take(event, new Date(now.getTime() + elapsedMs)))) continue;
       try {
         await this.publish(
           event.topic as string,
@@ -120,6 +149,34 @@ export class OutboxRelay<C extends ModelClass> {
     return delivered;
   }
 
+  /**
+   * Reserve an event for this relay, by moving its `availableAt` to the end of the lease.
+   *
+   * @param event - The event, as it was read.
+   * @param now - The current time.
+   * @returns Whether it is ours; `false` when another relay was faster.
+   */
+  private async take(
+    event: InferModel<C> & Record<string, unknown>,
+    now: Date,
+  ): Promise<boolean> {
+    const changed = await this.repository.update(
+      {
+        id: event.id,
+        status: OutboxStatus.PENDING,
+        availableAt: { lte: now },
+      } as never,
+      { availableAt: new Date(now.getTime() + this.leaseMs) } as never,
+    );
+    return changed > 0;
+  }
+
+  /**
+   * Record a failed delivery and schedule the next one, unless the attempts are over.
+   *
+   * An event that is no longer pending is left alone: this relay may have outlived its
+   * lease, and another one has published the event since.
+   */
   private async markFailure(
     event: InferModel<C> & Record<string, unknown>,
     error: unknown,
@@ -133,7 +190,7 @@ export class OutboxRelay<C extends ModelClass> {
       now.getTime() + attempts * this.retryBackoffSeconds * 1000,
     );
     await this.repository.update(
-      { id: event.id } as never,
+      { id: event.id, status: OutboxStatus.PENDING } as never,
       {
         attempts,
         status: exhausted ? OutboxStatus.FAILED : OutboxStatus.PENDING,
@@ -152,24 +209,45 @@ export class OutboxRelay<C extends ModelClass> {
   /**
    * Run `drainOnce` on an interval until {@link stop} is called.
    *
+   * There is one loop at a time: calling it again returns the loop that is running, and
+   * after a `stop()` the new loop starts when the old one is over.
+   *
    * @param intervalMs - Delay between passes in milliseconds. Default `1000`.
+   * @returns When the loop is over: after `stop()`, once the current pass has finished.
    */
-  async run(intervalMs = 1000): Promise<void> {
-    this.running = true;
-    while (this.running) {
+  run(intervalMs = 1000): Promise<void> {
+    if (this.loop && !this.loop.controller.signal.aborted) return this.loop.finished;
+    const controller = new AbortController();
+    const previous = this.loop?.finished;
+    const finished = this.poll(intervalMs, controller.signal, previous);
+    this.loop = { controller, finished };
+    return finished;
+  }
+
+  /** Drain on an interval, once the `previous` loop is over, until the signal aborts. */
+  private async poll(
+    intervalMs: number,
+    signal: AbortSignal,
+    previous?: Promise<void>,
+  ): Promise<void> {
+    await previous;
+    while (!signal.aborted) {
       try {
         await this.drainOnce();
       } catch (error) {
-        this.logger.error("outbox relay pass failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
+        this.logger.error("outbox relay pass failed", { error });
       }
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      await sleep(intervalMs, undefined, { signal }).catch(() => undefined);
     }
   }
 
-  /** Stop the {@link run} loop after the current pass. */
+  /**
+   * Stop the {@link run} loop after the current pass.
+   *
+   * The promise returned by `run` settles when that pass is over: wait for it before
+   * closing the engine.
+   */
   stop(): void {
-    this.running = false;
+    this.loop?.controller.abort();
   }
 }
