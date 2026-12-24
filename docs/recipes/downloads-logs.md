@@ -24,7 +24,7 @@ import {
 app.get("/files/:name", async (req, res, next) => {
   try {
     const path = resolveDownloadPath("/srv/uploads", req.params.name);
-    await sendFileDownload(req, res, path, { inline: false }); // 200 ou 206
+    await sendFileDownload(req, res, path, { inline: false }); // 200, 206 ou 416
   } catch (err) {
     next(err);
   }
@@ -44,6 +44,16 @@ força o download (`attachment`). O nome cai para o basename do arquivo.
     `resolveDownloadPath(root, rel, subdir?)` recusa tudo o que sai da raiz: `..`,
     caminho absoluto, byte nulo e link simbólico que aponta para fora. O
     `subdir` passa pela mesma verificação.
+
+!!! info "O que o cliente recebe para cada `Range`"
+    | O header | A resposta |
+    | --- | --- |
+    | `bytes=2-5`, `bytes=2-`, `bytes=-3` | `206` com aquele pedaço e `Content-Range: bytes 2-5/10` |
+    | `bytes=10-` num arquivo de 10 bytes | `416` com `Content-Range: bytes */10` |
+    | Malformado, em outra unidade, ou com vários intervalos | `200` com o arquivo inteiro |
+
+    O `416` também passa pelo `next(err)`, com o código `RANGE_NOT_SATISFIABLE`.
+    `Range` só vale em `GET`.
 
 !!! info "O que o cliente recebe quando não há arquivo"
     Caminho que sai da raiz, arquivo que não existe e diretório respondem o mesmo

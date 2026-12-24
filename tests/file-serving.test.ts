@@ -69,6 +69,7 @@ beforeAll(async () => {
   writeFileSync(secret, "TOP-SECRET");
   writeFileSync(join(root, "a.txt"), "0123456789");
   writeFileSync(join(root, "..notes"), "dotted");
+  writeFileSync(join(root, "empty.txt"), "");
   writeFileSync(join(root, "big.bin"), Buffer.alloc(20 * 1024 * 1024));
   symlinkSync(secret, join(root, "out.txt"));
   symlinkSync(scratch, join(root, "outdir"));
@@ -187,6 +188,60 @@ describe("sendFileDownload", () => {
   it("resolves after the whole file was sent", async () => {
     const response = await fetch(`${base}/files/big.bin`);
     expect((await response.arrayBuffer()).byteLength).toBe(20 * 1024 * 1024);
+  });
+});
+
+describe("a Range request", () => {
+  /** Ask for a range of a file. */
+  const ask = (name: string, range: string, method = "GET"): Promise<Response> =>
+    fetch(`${base}/files/${name}`, { method, headers: { range } });
+
+  it("answers 416 with the size when no byte of the file is in it", async () => {
+    for (const [name, range, size] of [
+      ["a.txt", "bytes=10-", 10],
+      ["a.txt", "bytes=99-120", 10],
+      ["a.txt", "bytes=-0", 10],
+      ["empty.txt", "bytes=0-", 0],
+    ] as const) {
+      const response = await ask(name, range);
+      expect(response.status, range).toBe(416);
+      expect(response.headers.get("content-range"), range).toBe(`bytes */${size}`);
+      expect(response.headers.get("content-disposition"), range).toBeNull();
+      expect(await response.json()).toMatchObject({ code: "RANGE_NOT_SATISFIABLE" });
+    }
+    expect(descriptorsOn(join(root, "a.txt"))).toBe(0);
+  });
+
+  it("is ignored when it is malformed, or is one this helper does not serve", async () => {
+    for (const range of [
+      "bytes=5-2",
+      "bytes=-",
+      "bytes=a-b",
+      "bytes",
+      "lines=0-1",
+      "bytes=0-1,3-4",
+    ]) {
+      const response = await ask("a.txt", range);
+      expect(response.status, range).toBe(200);
+      expect(response.headers.get("content-range"), range).toBeNull();
+      expect(await response.text(), range).toBe("0123456789");
+    }
+    expect((await ask("empty.txt", "bytes=-5")).status).toBe(200);
+    expect((await ask("a.txt", "bytes=99-", "HEAD")).status).toBe(200);
+  });
+
+  it("is cut to what the file has", async () => {
+    for (const [range, body, header] of [
+      ["bytes=8-99", "89", "bytes 8-9/10"],
+      ["bytes=-3", "789", "bytes 7-9/10"],
+      ["bytes=-99", "0123456789", "bytes 0-9/10"],
+      ["BYTES=0-0", "0", "bytes 0-0/10"],
+    ] as const) {
+      const response = await ask("a.txt", range);
+      expect(response.status, range).toBe(206);
+      expect(response.headers.get("content-range"), range).toBe(header);
+      expect(await response.text(), range).toBe(body);
+    }
   });
 });
 

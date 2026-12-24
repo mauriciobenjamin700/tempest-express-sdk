@@ -24,7 +24,7 @@ import {
 app.get("/files/:name", async (req, res, next) => {
   try {
     const path = resolveDownloadPath("/srv/uploads", req.params.name);
-    await sendFileDownload(req, res, path, { inline: false }); // 200 or 206
+    await sendFileDownload(req, res, path, { inline: false }); // 200, 206 or 416
   } catch (err) {
     next(err);
   }
@@ -45,6 +45,16 @@ basename.
     `resolveDownloadPath(root, rel, subdir?)` refuses everything that leaves the
     root: `..`, an absolute path, a null byte and a symlink that points out of
     it. `subdir` goes through the same check.
+
+!!! info "What the client gets for each `Range`"
+    | The header | The answer |
+    | --- | --- |
+    | `bytes=2-5`, `bytes=2-`, `bytes=-3` | `206` with that part and `Content-Range: bytes 2-5/10` |
+    | `bytes=10-` on a 10-byte file | `416` with `Content-Range: bytes */10` |
+    | Malformed, another unit, or several ranges | `200` with the whole file |
+
+    The `416` goes through `next(err)` as well, with the code
+    `RANGE_NOT_SATISFIABLE`. `Range` only counts on `GET`.
 
 !!! info "What the client gets when there is no file"
     A path that leaves the root, a missing file and a directory all answer the
