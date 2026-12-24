@@ -4,9 +4,12 @@
  * Wraps an async function so its result is cached under a derived key. On a hit
  * the cached value is returned without calling the function; on a miss the
  * function runs and its result is stored with an optional TTL.
+ *
+ * `null` is a result like any other: "there is no such user" is an answer worth caching.
+ * `undefined` is not stored, because JSON cannot bring it back.
  */
 
-import type { CacheManager } from "@/cache/manager";
+import type { CacheHit, CacheManager } from "@/cache/manager";
 
 /** Options for {@link cached}. */
 export interface CachedOptions<A extends unknown[]> {
@@ -16,6 +19,16 @@ export interface CachedOptions<A extends unknown[]> {
   key: (...args: A) => string;
   /** TTL in seconds for stored values. Omit for no expiry. */
   ttlSeconds?: number;
+}
+
+/** Look an entry up, in the managers that only have `get` too. */
+async function lookup<T>(
+  manager: CacheManager,
+  key: string,
+): Promise<CacheHit<T> | null> {
+  if (manager.lookup) return manager.lookup<T>(key);
+  const value = await manager.get<T>(key);
+  return value === null ? null : { value };
 }
 
 /**
@@ -40,10 +53,10 @@ export function cached<A extends unknown[], R>(
 ): (...args: A) => Promise<R> {
   return async (...args: A): Promise<R> => {
     const key = options.key(...args);
-    const hit = await options.manager.get<R>(key);
-    if (hit !== null) return hit;
+    const hit = await lookup<R>(options.manager, key);
+    if (hit) return hit.value;
     const result = await fn(...args);
-    await options.manager.set(key, result, options.ttlSeconds);
+    if (result !== undefined) await options.manager.set(key, result, options.ttlSeconds);
     return result;
   };
 }

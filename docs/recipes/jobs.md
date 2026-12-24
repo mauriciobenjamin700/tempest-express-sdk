@@ -31,6 +31,21 @@ await client.connect();
 const cache = new RedisCacheManager(client, "myapp:");
 ```
 
+!!! tip "Sempre dê um prefixo"
+    Com prefixo, `cache.clear()` remove só as chaves que começam com ele, então sessões e
+    filas no mesmo Redis ficam. Sem prefixo, ele esvazia o banco inteiro.
+
+O que o `cached` guarda:
+
+| A função devolve | Na próxima chamada |
+| --- | --- |
+| Um valor, inclusive `null` | Servido do cache. "Esse usuário não existe" também é resposta. |
+| `undefined` | A função roda de novo: JSON não tem `undefined` para trazer de volta. |
+| Lança um erro | A função roda de novo: erro nunca é guardado. |
+
+Se um registro pode ser criado logo depois de você procurar por ele, use um `ttlSeconds`
+curto, ou chame `cache.delete(key)` ao criá-lo.
+
 ## Fila (broker)
 
 `MemoryBroker` para dev/testes; `RabbitBroker` para produção (peer `amqplib`).

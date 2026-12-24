@@ -31,6 +31,21 @@ await client.connect();
 const cache = new RedisCacheManager(client, "myapp:");
 ```
 
+!!! tip "Always give it a prefix"
+    With a prefix, `cache.clear()` removes only the keys that start with it, so sessions
+    and queues in the same Redis stay. Without one, it empties the whole database.
+
+What `cached` stores:
+
+| The function returns | On the next call |
+| --- | --- |
+| A value, `null` included | Served from the cache. "There is no such user" is an answer too. |
+| `undefined` | The function runs again: JSON has no `undefined` to bring back. |
+| It throws | The function runs again: an error is never stored. |
+
+If a record may be created right after you looked for it, set a short `ttlSeconds`, or
+call `cache.delete(key)` when you create it.
+
 ## Queue (broker)
 
 `MemoryBroker` for dev/tests; `RabbitBroker` for production (the `amqplib` peer).
