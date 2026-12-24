@@ -1,7 +1,15 @@
 /** HTTP layer: app factory, error handlers, OpenAPI, Swagger/Redoc, health. */
 
 export {
+  type ErrorEnvelope,
+  type ErrorRenderer,
+  sendError,
+  setErrorRenderer,
+} from "@/api/errors";
+export {
   type AppExceptionHandlerOptions,
+  type ErrorHandlerOptions,
+  type ErrorLogger,
   REQUEST_ID_HEADER,
   type RegisterExceptionHandlersOptions,
   type UnhandledExceptionHandlerOptions,
@@ -13,6 +21,7 @@ export {
 } from "@/api/handlers";
 export {
   type GenerateOpenApiOptions,
+  type OpenApiTag,
   type OpenApiInfo,
   OpenAPIRegistry,
   createOpenApiRegistry,

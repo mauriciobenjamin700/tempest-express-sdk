@@ -8,7 +8,8 @@
  * bytes for chunked/unknown-length uploads.
  */
 
-import type { RequestHandler } from "express";
+import { sendError } from "@/api/errors";
+import type { Request, RequestHandler, Response } from "express";
 
 /** Options for {@link bodySizeLimitMiddleware}. */
 export interface BodySizeLimitOptions {
@@ -30,8 +31,8 @@ export function bodySizeLimitMiddleware(options: BodySizeLimitOptions): RequestH
   const { maxBytes } = options;
   const excludePaths = options.excludePaths ?? [];
 
-  const reject = (res: Parameters<RequestHandler>[1]): void => {
-    res.status(413).json({
+  const reject = (req: Request, res: Response): void => {
+    sendError(req, res, 413, {
       detail: "Request body too large.",
       code: "REQUEST_BODY_TOO_LARGE",
       details: { maxBytes },
@@ -47,7 +48,7 @@ export function bodySizeLimitMiddleware(options: BodySizeLimitOptions): RequestH
     // Step 1 — fast path on Content-Length.
     const declared = Number.parseInt(req.header("content-length") ?? "", 10);
     if (Number.isFinite(declared) && declared > maxBytes) {
-      reject(res);
+      reject(req, res);
       return;
     }
 
@@ -63,7 +64,7 @@ export function bodySizeLimitMiddleware(options: BodySizeLimitOptions): RequestH
       if (seen > maxBytes) {
         aborted = true;
         req.removeListener("data", onData);
-        if (!res.headersSent) reject(res);
+        if (!res.headersSent) reject(req, res);
         req.destroy();
       }
     };

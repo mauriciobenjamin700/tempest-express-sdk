@@ -8,6 +8,7 @@
  */
 
 import { type BinaryLike, createHmac, timingSafeEqual } from "node:crypto";
+import { sendError } from "@/api/errors";
 import type { Request, RequestHandler } from "express";
 
 /** Options for {@link WebhookSignatureVerifier}. */
@@ -94,7 +95,11 @@ export class WebhookSignatureVerifier {
         ? req.body
         : Buffer.from(typeof req.body === "string" ? req.body : "");
       if (!signature || !this.verify(body, signature)) {
-        res.status(401).json({ detail: errorMessage, code: "UNAUTHORIZED", details: {} });
+        sendError(req, res, 401, {
+          detail: errorMessage,
+          code: "UNAUTHORIZED",
+          details: {},
+        });
         return;
       }
       next();

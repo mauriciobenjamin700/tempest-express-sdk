@@ -14,6 +14,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { sendError } from "@/api/errors";
 import { type ClientIpOptions, getClientIp } from "@/utils/clientIp";
 import type { Request, RequestHandler } from "express";
 
@@ -294,7 +295,7 @@ export function rateLimitMiddleware(options: RateLimitOptions = {}): RequestHand
         res.setHeader("X-RateLimit-Remaining", String(Math.max(0, result.remaining)));
         if (!result.allowed) {
           if (retryAfterHeader) res.setHeader("Retry-After", String(result.retryAfter));
-          res.status(429).json({
+          sendError(req, res, 429, {
             detail: errorMessage,
             code: "TOO_MANY_REQUESTS",
             details: { retryAfterSeconds: result.retryAfter },

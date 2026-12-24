@@ -3,12 +3,20 @@
  *
  * Produces the canonical SDK envelope `{ detail, code, details }` for every
  * failure path: {@link AppException} subclasses, Zod validation errors (→ 422),
- * unmatched routes (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog}
- * localizes `detail` from the request `Accept-Language` header. Server errors
- * are logged with the {@link HTTP_500_MARKER} flag for sink routing.
+ * request bodies Express refuses to parse (→ 400/413/415), unmatched routes
+ * (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog} localizes `detail`
+ * from the request `Accept-Language` header, an {@link ErrorRenderer} reshapes the
+ * body, and server errors are logged with the {@link HTTP_500_MARKER} flag for sink
+ * routing.
  */
 
 import { randomUUID } from "node:crypto";
+import {
+  type ErrorEnvelope,
+  type ErrorRenderer,
+  sendError,
+  setErrorRenderer,
+} from "@/api/errors";
 import {
   HTTP_500_MARKER,
   JSONLogger,
@@ -20,7 +28,23 @@ import { DEFAULT_LOCALE, type MessageCatalog } from "@/exceptions/i18n";
 import type { ErrorRequestHandler, Express, RequestHandler } from "express";
 import { ZodError } from "zod";
 
-const logger = new JSONLogger("tempest_express_sdk.api.handlers");
+/**
+ * Where the error handlers write their records.
+ *
+ * {@link JSONLogger} satisfies it; so does a one-line adapter over pino or winston.
+ */
+export interface ErrorLogger {
+  /**
+   * Write one record.
+   *
+   * @param level - The severity.
+   * @param message - What happened.
+   * @param extra - Path, method, status, code and, on a 5xx, the stack.
+   */
+  log(level: LogLevel, message: string, extra: Record<string, unknown>): void;
+}
+
+const defaultLogger: ErrorLogger = new JSONLogger("tempest_express_sdk.api.handlers");
 
 /** Header carrying the per-request correlation id. */
 export const REQUEST_ID_HEADER = "X-Request-ID";
@@ -50,27 +74,77 @@ export function requestIdMiddleware(): RequestHandler {
   };
 }
 
+/** Options every error handler takes. */
+export interface ErrorHandlerOptions {
+  /**
+   * Reshape the error body. Defaults to the application's renderer, if one was set,
+   * and otherwise to the canonical `{ detail, code, details }`.
+   */
+  renderError?: ErrorRenderer;
+  /** Where failures are logged. Defaults to the SDK's {@link JSONLogger}. */
+  logger?: ErrorLogger;
+}
+
 /** Options for {@link makeAppExceptionHandler}. */
-export interface AppExceptionHandlerOptions {
+export interface AppExceptionHandlerOptions extends ErrorHandlerOptions {
   /** Catalog used to localize `detail`; `null` keeps the literal message. */
   catalog?: MessageCatalog | null;
   /** Locale used when `Accept-Language` is absent or unmatched. */
   defaultLocale?: string;
   /** Level used for 5xx `AppException` records (4xx always logs at `info`). */
   serverErrorLevel?: LogLevel;
+  /**
+   * Turn a failed validation into the exception to answer with: another status,
+   * another code, or issues in another shape. Defaults to a 422 `VALIDATION_ERROR`
+   * with zod's own issues under `details.issues`.
+   */
+  mapValidationError?: (error: ZodError) => AppException;
 }
 
-/** Serialize an {@link AppException} to the envelope and write the response. */
-function writeAppException(
-  res: Parameters<ErrorRequestHandler>[2],
-  exc: AppException,
-  detail: string,
-): void {
-  for (const [name, value] of Object.entries(exc.headers)) res.setHeader(name, value);
-  res.status(exc.statusCode).json({
-    detail,
-    code: exc.code,
-    details: exc.details,
+/** Codes for the statuses Express's body parsers refuse a request with. */
+const REFUSED_BODY_CODES: Readonly<Record<number, string>> = {
+  400: "INVALID_REQUEST_BODY",
+  413: "REQUEST_BODY_TOO_LARGE",
+  415: "UNSUPPORTED_MEDIA_TYPE",
+};
+
+/**
+ * The exception for a body `express.json()` and its siblings refused.
+ *
+ * They fail with an `http-errors` object rather than an {@link AppException}: a
+ * `type` such as `entity.parse.failed`, the status, and the raw body, which never
+ * leaves this function.
+ *
+ * @param err - What was thrown.
+ * @returns The exception, or `null` when `err` is anything else.
+ */
+function refusedBody(err: unknown): AppException | null {
+  if (!(err instanceof Error)) return null;
+  const { status, type } = err as Error & { status?: unknown; type?: unknown };
+  if (typeof status !== "number" || typeof type !== "string") return null;
+  const code = REFUSED_BODY_CODES[status];
+  if (code === undefined) return null;
+  return new AppException({
+    message: status === 400 ? "Malformed request body" : err.message,
+    code,
+    statusCode: status,
+    details: { type },
+  });
+}
+
+/**
+ * The default answer to a failed validation.
+ *
+ * @param error - The zod error.
+ * @returns A 422 carrying the issues.
+ */
+function validationException(error: ZodError): AppException {
+  const details: ExceptionDetails = { issues: error.issues };
+  return new AppException({
+    message: "Validation error",
+    code: "VALIDATION_ERROR",
+    statusCode: 422,
+    details,
   });
 }
 
@@ -78,7 +152,9 @@ function writeAppException(
  * Build the error middleware for {@link AppException} subclasses.
  *
  * Zod errors are coerced into a 422 envelope (`code: "VALIDATION_ERROR"`) with
- * the field issues under `details.issues`. Anything else is passed to `next`.
+ * the field issues under `details.issues`, unless `mapValidationError` says
+ * otherwise. Anything else is passed to `next`, and so is everything once the
+ * response has started: its status is already on the wire.
  *
  * @param options - Localization and logging options.
  * @returns An Express error middleware.
@@ -90,21 +166,19 @@ export function makeAppExceptionHandler(
     catalog = null,
     defaultLocale = DEFAULT_LOCALE,
     serverErrorLevel = "info",
+    mapValidationError = validationException,
+    logger = defaultLogger,
+    renderError,
   } = options;
 
   return (err, req, res, next) => {
-    let exc: AppException;
-    if (err instanceof AppException) {
-      exc = err;
-    } else if (err instanceof ZodError) {
-      const details: ExceptionDetails = { issues: err.issues };
-      exc = new AppException({
-        message: "Validation error",
-        code: "VALIDATION_ERROR",
-        statusCode: 422,
-        details,
-      });
-    } else {
+    const exc =
+      err instanceof AppException
+        ? err
+        : err instanceof ZodError
+          ? mapValidationError(err)
+          : refusedBody(err);
+    if (exc === null || res.headersSent) {
       next(err);
       return;
     }
@@ -128,12 +202,14 @@ export function makeAppExceptionHandler(
       );
       if (localized !== null) detail = localized;
     }
-    writeAppException(res, exc, detail);
+    for (const [name, value] of Object.entries(exc.headers)) res.setHeader(name, value);
+    const envelope: ErrorEnvelope = { detail, code: exc.code, details: exc.details };
+    sendError(req, res, exc.statusCode, envelope, renderError);
   };
 }
 
 /** Options for {@link makeUnhandledExceptionHandler}. */
-export interface UnhandledExceptionHandlerOptions {
+export interface UnhandledExceptionHandlerOptions extends ErrorHandlerOptions {
   /** Surface the stack under `details.stack` (development only). */
   includeStack?: boolean;
   /** Level used to log the failure. */
@@ -145,7 +221,9 @@ export interface UnhandledExceptionHandlerOptions {
  *
  * Logs the failure (flagged with {@link HTTP_500_MARKER}) and returns the
  * canonical 500 envelope. With `includeStack` the stack is added to the body —
- * never enable in production.
+ * never enable in production. When the response has already started, the failure is
+ * logged and handed to Express, which closes the connection so the client does not
+ * take the truncated body for a complete one.
  *
  * @param options - Stack-exposure and logging options.
  * @returns An Express error middleware.
@@ -153,9 +231,14 @@ export interface UnhandledExceptionHandlerOptions {
 export function makeUnhandledExceptionHandler(
   options: UnhandledExceptionHandlerOptions = {},
 ): ErrorRequestHandler {
-  const { includeStack = false, logLevel = "error" } = options;
+  const {
+    includeStack = false,
+    logLevel = "error",
+    logger = defaultLogger,
+    renderError,
+  } = options;
 
-  return (err, req, res, _next) => {
+  return (err, req, res, next) => {
     const error = err instanceof Error ? err : new Error(String(err));
     logger.log(logLevel, "Unhandled exception", {
       path: req.path,
@@ -163,27 +246,35 @@ export function makeUnhandledExceptionHandler(
       [HTTP_500_MARKER]: true,
       stack: error.stack,
     });
-    const details: ExceptionDetails = includeStack ? { stack: error.stack } : {};
-    res.status(500).json({
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const envelope: ErrorEnvelope = {
       detail: "Internal server error",
       code: "INTERNAL_SERVER_ERROR",
-      details,
-    });
+      details: includeStack ? { stack: error.stack } : {},
+    };
+    sendError(req, res, 500, envelope, renderError);
   };
 }
 
 /**
  * Build the fallback 404 handler for unmatched routes.
  *
+ * @param options - `renderError`, to reshape the body.
  * @returns A request handler emitting the canonical 404 envelope.
  */
-export function notFoundHandler(): RequestHandler {
+export function notFoundHandler(
+  options: Pick<ErrorHandlerOptions, "renderError"> = {},
+): RequestHandler {
   return (req, res) => {
-    res.status(404).json({
+    const envelope: ErrorEnvelope = {
       detail: `No route for ${req.method} ${req.path}`,
       code: "NOT_FOUND",
       details: {},
-    });
+    };
+    sendError(req, res, 404, envelope, options.renderError);
   };
 }
 
@@ -201,20 +292,25 @@ export interface RegisterExceptionHandlersOptions
  * Call this AFTER all routers are mounted. Order: 404 fallback (optional) →
  * {@link AppException}/Zod handler → catch-all 500 handler.
  *
+ * A `renderError` given here becomes the application's: the SDK middlewares that
+ * answer on their own (rate limit, CSRF, body size, draining) follow it too.
+ *
  * @param app - The Express application.
- * @param options - Localization, logging and 404 options.
+ * @param options - Body shape, localization, logging and 404 options.
  */
 export function registerExceptionHandlers(
   app: Express,
   options: RegisterExceptionHandlersOptions = {},
 ): void {
-  const { notFound = true, includeStack, logLevel, ...appOptions } = options;
+  const { notFound = true, renderError, includeStack, logLevel, ...appOptions } = options;
+  if (renderError) setErrorRenderer(app, renderError);
   if (notFound) app.use(notFoundHandler());
   app.use(makeAppExceptionHandler(appOptions));
   app.use(
     makeUnhandledExceptionHandler({
       ...(includeStack !== undefined ? { includeStack } : {}),
       ...(logLevel !== undefined ? { logLevel } : {}),
+      ...(appOptions.logger !== undefined ? { logger: appOptions.logger } : {}),
     }),
   );
 }
