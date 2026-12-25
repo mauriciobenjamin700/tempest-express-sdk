@@ -4,15 +4,21 @@
  * Patterns, validators (format + check digits), normalizers, and ready-to-use
  * Zod field schemas for the fields that show up in almost every BR API: CPF,
  * CNPJ, CEP and phone. Validators accept masked or unmasked input; normalizers
- * strip masks to a canonical digits-only form (and throw on invalid input).
+ * strip masks to a canonical form (and throw on invalid input): digits only, or
+ * digits and upper-case letters for a CNPJ, which has been alphanumeric since July 2026.
  */
 
 import { z } from "@/schemas/base";
 
 /** Match a CPF in masked (`000.000.000-00`) or raw form. */
 export const CPF_PATTERN = /^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/;
-/** Match a CNPJ in masked (`00.000.000/0000-00`) or raw form. */
-export const CNPJ_PATTERN = /^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/;
+/**
+ * Match a CNPJ in masked (`00.000.000/0000-00`) or raw form.
+ *
+ * The first twelve characters are digits or letters in any case, and the two check
+ * digits are always digits.
+ */
+export const CNPJ_PATTERN = /^[\dA-Z]{2}\.?[\dA-Z]{3}\.?[\dA-Z]{3}\/?[\dA-Z]{4}-?\d{2}$/i;
 /** Match a BR phone with optional `+55`, DDD, mask or 9th digit. */
 export const PHONE_BR_PATTERN = /^(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}$/;
 /** Match a CEP in masked (`00000-000`) or raw form. */
@@ -28,6 +34,11 @@ export function onlyDigits(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/** Strip the mask of a CPF or a CNPJ, in the upper case a CNPJ with letters is stored in. */
+function stripMask(value: string): string {
+  return value.replace(/[^\dA-Z]/gi, "").toUpperCase();
+}
+
 /** Validate the two CPF check digits over an 11-digit string. */
 function cpfCheckDigits(digits: string): boolean {
   if (digits.length !== 11 || new Set(digits).size === 1) return false;
@@ -41,9 +52,17 @@ function cpfCheckDigits(digits: string): boolean {
   return true;
 }
 
-/** Validate the two CNPJ check digits over a 14-digit string. */
-function cnpjCheckDigits(digits: string): boolean {
-  if (digits.length !== 14 || new Set(digits).size === 1) return false;
+/** The same digit in all 14 positions, or the same letter in the 12 that may hold one. */
+const REPEATED_CNPJ = /^(?:(\d)\1{13}|([A-Z])\2{11}\d\d)$/;
+
+/**
+ * Validate the two check digits of a CNPJ without the mask.
+ *
+ * A character is worth its ASCII code minus 48, as the Receita Federal defined for the
+ * alphanumeric CNPJ. A digit is therefore worth itself, and the numeric ones go on valid.
+ */
+function cnpjCheckDigits(cnpj: string): boolean {
+  if (REPEATED_CNPJ.test(cnpj)) return false;
   const first = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
   const second = [6, ...first];
   for (const [size, weights] of [
@@ -51,10 +70,10 @@ function cnpjCheckDigits(digits: string): boolean {
     [13, second],
   ] as const) {
     let total = 0;
-    for (let i = 0; i < size; i++) total += Number(digits[i]) * (weights[i] ?? 0);
+    for (let i = 0; i < size; i++) total += (cnpj.charCodeAt(i) - 48) * (weights[i] ?? 0);
     const rest = total % 11;
     const check = rest < 2 ? 0 : 11 - rest;
-    if (check !== Number(digits[size])) return false;
+    if (check !== Number(cnpj[size])) return false;
   }
   return true;
 }
@@ -64,17 +83,14 @@ export function isValidCpf(value: string): boolean {
   return CPF_PATTERN.test(value) && cpfCheckDigits(onlyDigits(value));
 }
 
-/** Whether `value` is a syntactically valid CNPJ (format + check digits). */
+/** Whether `value` is a valid CNPJ, numeric or alphanumeric (format + check digits). */
 export function isValidCnpj(value: string): boolean {
-  return CNPJ_PATTERN.test(value) && cnpjCheckDigits(onlyDigits(value));
+  return CNPJ_PATTERN.test(value) && cnpjCheckDigits(stripMask(value));
 }
 
 /** Whether `value` is a valid CPF or CNPJ. */
 export function isValidCpfCnpj(value: string): boolean {
-  const digits = onlyDigits(value);
-  if (digits.length === 11) return isValidCpf(value);
-  if (digits.length === 14) return isValidCnpj(value);
-  return false;
+  return isValidCpf(value) || isValidCnpj(value);
 }
 
 /** Whether `value` looks like a CEP (eight-digit shape; no check digits). */
@@ -98,16 +114,16 @@ export function normalizeCpf(value: string): string {
   return onlyDigits(value);
 }
 
-/** Normalize a CNPJ to 14 digits, throwing when invalid. */
+/** Normalize a CNPJ to its 14 characters in upper case, throwing when invalid. */
 export function normalizeCnpj(value: string): string {
   if (!isValidCnpj(value)) throw new Error("invalid CNPJ");
-  return onlyDigits(value);
+  return stripMask(value);
 }
 
-/** Normalize a CPF/CNPJ to digits only, throwing when invalid. */
+/** Normalize a CPF/CNPJ to its characters without the mask, throwing when invalid. */
 export function normalizeCpfCnpj(value: string): string {
   if (!isValidCpfCnpj(value)) throw new Error("invalid CPF/CNPJ");
-  return onlyDigits(value);
+  return stripMask(value);
 }
 
 /** Normalize a CEP to 8 digits, throwing when invalid. */
@@ -127,16 +143,16 @@ export const cpfField = z
   .string()
   .refine(isValidCpf, { message: "invalid CPF" })
   .transform(onlyDigits);
-/** Zod field: validates a CNPJ and normalizes it to 14 digits. */
+/** Zod field: validates a CNPJ and normalizes it to its 14 characters in upper case. */
 export const cnpjField = z
   .string()
   .refine(isValidCnpj, { message: "invalid CNPJ" })
-  .transform(onlyDigits);
-/** Zod field: accepts either a CPF or a CNPJ, normalized to digits. */
+  .transform(stripMask);
+/** Zod field: accepts either a CPF or a CNPJ, normalized without the mask. */
 export const cpfOrCnpjField = z
   .string()
   .refine(isValidCpfCnpj, { message: "invalid CPF/CNPJ" })
-  .transform(onlyDigits);
+  .transform(stripMask);
 /** Zod field: validates a CEP and normalizes it to 8 digits. */
 export const cepField = z
   .string()

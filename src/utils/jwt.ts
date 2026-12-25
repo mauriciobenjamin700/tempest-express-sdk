@@ -32,6 +32,27 @@ async function loadJwt(): Promise<JwtModule> {
 /** JWT claims — a free-form payload. */
 export type JwtClaims = Record<string, unknown>;
 
+/**
+ * Whether verified claims belong to a token meant to call the API.
+ *
+ * Refresh tokens and MFA challenge tokens are signed with the same key as access
+ * tokens, so a valid signature alone does not say the bearer may enter: one of them
+ * lives for weeks, the other only proves the password. {@link JWTUtils.decode} checks
+ * the signature; this checks the purpose, and every place that reads a bearer token
+ * outside `makeJwtAuthMiddleware` (a WebSocket handshake, for instance) needs both.
+ *
+ * @param claims - Claims returned by {@link JWTUtils.decode}.
+ * @param acceptTypes - Values of `type` accepted besides `"access"`.
+ * @returns `true` for a token with no `type`, type `"access"` or a listed type.
+ */
+export function isAccessToken(
+  claims: JwtClaims,
+  acceptTypes: readonly string[] = [],
+): boolean {
+  const type = claims.type ?? "access";
+  return type === "access" || (typeof type === "string" && acceptTypes.includes(type));
+}
+
 /** Options for {@link JWTUtils}. */
 export interface JWTUtilsOptions {
   /** Signing algorithm. Defaults to `HS256`. */
@@ -51,11 +72,15 @@ export class JWTUtils {
   /**
    * @param secret - The signing key (HMAC secret or private key).
    * @param options - Algorithm, default TTL and optional issuer.
+   * @throws {Error} When the secret is empty, which an unset variable usually is.
    */
   constructor(
     private readonly secret: string,
     options: JWTUtilsOptions = {},
   ) {
+    if (secret.trim() === "") {
+      throw new Error("JWTUtils needs a secret; the one given is empty.");
+    }
     this.algorithm = options.algorithm ?? "HS256";
     this.defaultTtlSeconds = options.defaultTtlSeconds ?? 3600;
     this.issuer = options.issuer;

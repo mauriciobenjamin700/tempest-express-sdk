@@ -9,6 +9,153 @@ Todas as mudanças relevantes deste projeto são documentadas aqui. O formato se
     (0.2.0–0.11.0) vive no [`CHANGELOG.md`](https://github.com/mauriciobenjamin700/tempest-express-sdk/blob/main/CHANGELOG.md)
     do repositório.
 
+## [0.35.0] — 2026-12-25
+
+Revisão completa da biblioteca: cada área foi lida por quem não a escreveu, e o que deu para
+reproduzir foi corrigido. Atualize se você usa redefinição de senha, MFA, admin, downloads,
+uploads, WebSocket, RabbitMQ ou chave de idempotência.
+
+### Antes de atualizar
+
+- **Exige `tempest-db-js` 0.12.0 ou mais novo.** Leia nas notas dele como parar os relays de
+  outbox antigos antes da troca.
+- **Redefinição de senha precisa de `onPasswordResetRequested`** no `makeAuthRouter`: a função
+  recebe o token e o envia ao dono da conta. Sem ela, o router lança ao ser montado.
+  `exposePasswordResetToken: true` traz a resposta antiga de volta, só para desenvolvimento.
+- **`NODE_ENV=production` recusa segredo público.** O `loadSettings` lança enquanto
+  `JWT_SECRET`, `MINIO_ACCESS_KEY` ou `MINIO_SECRET_KEY` tiver o valor padrão do SDK.
+- **Segredo vazio impede a subida**: segredo de webhook, API key, token do Twilio e
+  `JWTUtils`. Se você usa `process.env.X ?? ""`, defina a variável. No `loadSettings`, os três
+  acima e `DATABASE_URL` lançam quando estão definidos e vazios, em qualquer ambiente.
+- **`CORS_ORIGINS=*` agora abre o CORS.** A lista que as settings produzem, `["*"]`, não casava
+  com origem nenhuma. Sem a variável, ou com ela vazia, o CORS continua fechado.
+- **Painéis e alertas de métricas**: o rótulo `route` agora é o padrão inteiro
+  (`/users/:id`, não `/:id`), e caminhos desconhecidos dividem o `(unmatched)`.
+- **Idempotência**: monte o middleware depois da autenticação. Respostas guardadas antes da
+  atualização não são encontradas.
+- **Refresh tokens emitidos antes da atualização** mantêm a validade original ao serem
+  renovados. Quando ela acaba, em até 14 dias por padrão, o usuário faz login de novo.
+- **`backupDatabase("sqlite:///app.db")`** é caminho relativo, como no engine. Um absoluto leva
+  quatro barras: `sqlite:////var/lib/app.db`.
+- **O `url()` de um storage codifica a chave.** Passe a chave como foi salva: uma que você já
+  tinha codificado sai codificada duas vezes.
+- **`RedisCacheManager.clear()`** com prefixo precisa de um cliente com `scan`.
+
+### Segurança
+
+- **auth**: a redefinição de senha respondia com o próprio token, então bastava saber o e-mail
+  para tomar uma conta. A resposta agora é igual para qualquer e-mail, e o token só vai para
+  `onPasswordResetRequested`.
+- **auth**: token de refresh e de MFA valia como token de acesso, e recadastrar desligava o
+  segundo fator. Os dois tipos recebem 401 como bearer (`acceptTypes` admite tipos seus), e
+  recadastrar com MFA ligado pede um código atual.
+- **auth**: um código de MFA vale uma vez, e cinco errados em cinco minutos respondem 429. Um
+  token de redefinição vale uma vez, mesmo enviado duas vezes ao mesmo tempo, aposenta os
+  outros links e encerra as sessões abertas com a senha antiga.
+- **auth**: o cadastro não entrega mais tokens a uma conta que ainda precisa ser ativada
+  (`tokens: null`). E-mail desconhecido custa o mesmo tempo que senha errada, na API e no
+  login do admin. Senha nova com mais de 72 bytes, que o bcrypt cortaria, é recusada com 422.
+- **idempotência**: uma resposta guardada podia ser devolvida a outro usuário, e duas requests
+  com a mesma chave podiam rodar juntas. A chave pertence a quem a usou; a repetição que chega
+  enquanto a primeira roda recebe 409 `IDEMPOTENCY_KEY_IN_USE`, e com outro corpo recebe 422
+  `IDEMPOTENCY_KEY_REUSED`.
+- **webhooks**: o `WebhookSignatureVerifier` podia conferir a assinatura de um corpo vazio
+  quando outro parser já tinha lido a request. Agora confere os bytes que chegaram.
+- **storage**, **downloads**: `LocalUploadStorage` e `resolveDownloadPath` recusam qualquer
+  caminho que saia da raiz, inclusive por link simbólico.
+- **admin**: a `accessPolicy` vale para models relacionados onde quer que apareçam. Um
+  formulário não altera mais o `Object.prototype`. O console SQL enxerga a escrita dentro de
+  CTE, `SELECT … INTO` e função que age, e um console só de leitura roda em transação somente
+  leitura no PostgreSQL e no MySQL. Uma escrita recusada mostra o motivo, nunca o SQL nem os
+  valores. O CSV exportado não carrega fórmula.
+- **db**: `backupDatabase` não põe mais a senha na linha de comando nem nos erros.
+- **cli**: o `docker-compose.yml` gerado publica Postgres e Redis só em `127.0.0.1`.
+
+### Alterado
+
+- **api**: `RecordNotFound` de um repositório responde 404, e cursor inválido responde 422,
+  inclusive no `decodeCursor`. Os dois eram 500. Caminho que não dá para decodificar responde
+  400 `INVALID_PATH`.
+- **api**: `runServer` rejeita quando não consegue escutar; antes dizia que tinha subido numa
+  porta ocupada.
+- **schemas**: `paginationFilterSchema` recusa `pageSize` acima de 1000.
+  `makePaginationFilterSchema({ maxPageSize })` define outro limite. Campos de data recusam
+  `null`, e `BaseService.paginate` responde 422 a um `orderBy` desconhecido.
+- **schemas**: campos de CNPJ aceitam o formato alfanumérico e devolvem em maiúsculas.
+- **settings**: variável de ambiente definida sem valor conta como ausente. `CORS_ORIGINS` é
+  vazia por padrão. `MINIO_PUBLIC_SECURE` recusa erro de digitação.
+- **http client**: `HTTPClient` só repete `POST` ou `PATCH` com `Idempotency-Key` ou
+  `retryNonIdempotent`. `timeoutMs` limita cada espera por dados, inclusive no corpo, e lança
+  `TimeoutError`; `Retry-After` é respeitado. Envios de Twilio, Telegram e WhatsApp são feitos
+  uma vez.
+- **queue**: `RabbitBroker` trata 10 mensagens por vez (`prefetch`), e o `publish` espera a
+  confirmação do broker. O `MemoryBroker` entrega cada mensagem a um assinante, em rodízio,
+  como o RabbitMQ, e registra no log o handler que falha, em vez de rejeitar o `publish`.
+- **websockets**: mensagem acima de 64 KiB fecha a conexão (`maxMessageBytes`), assim como
+  4 MiB sem ler (`maxBufferedBytes`), que também vale para SSE. Conexão acima do limite do
+  usuário fecha com 4429, a que não responde ao heartbeat com 4408, e o limite não conta mais
+  conexões sem login.
+- **cache**: `cached()` guarda `null`. `RedisCacheManager.clear()` com prefixo apaga só as
+  chaves dele; antes apagava o banco inteiro do Redis.
+- **integrations**: `WhatsAppProvider.onMessage` resolve quando conecta e pode rejeitar.
+  `checkNumber` lança quando o gateway falha, em vez de dizer que o número não existe.
+  `broadcastText` acrescenta o destinatário à chave de idempotência de cada mensagem.
+- **admin**: escritas na API JSON respondem 404, 409 ou 422 onde respondiam 500. Datas são
+  mostradas e lidas em UTC, e o formulário grava só o que mudou. A chave de uma linha nova
+  pode ser digitada, e a de uma existente não muda. As exportações saem em páginas, sem
+  `Content-Length`. `requireWhereOnWrites` trata `WHERE` que não lê coluna como ausente.
+- **rate limit**: `keyByHeader` devolve uma promise e aceita `verify`. O `AttemptThrottle`
+  permite exatamente o limite; antes deixava passar um a mais.
+- **jobs**: `JobStore.start`, `succeed` e `fail` devolvem 0 num job cancelado.
+- **cli**: arquivos só são sobrescritos com `--force`, e o `.env` é lido.
+- **tipos**: `signup()` pode devolver `tokens: null`, e os campos de data dos schemas prontos
+  não têm `.min()` nem `.max()`.
+- **requisito**: Node.js 20.12 ou mais novo.
+
+### Adicionado
+
+- **auth**: `isAccessToken`, `PasswordUtils.verifyLogin`, `DEFAULT_PASSWORD_MIN_LENGTH` e
+  métodos opcionais de store que mantêm o uso único entre processos (`consumeResetToken`,
+  `clearUserResetTokens`, `consumeActivationToken`, `clearUserActivationTokens`,
+  `consumeStep`).
+- **api**: `captureRawBody` e `getRawBody`; `waitForBody` no `bodySizeLimitMiddleware`;
+  `scope`, `reservationTtlSeconds` e `maxBodyBytes` na idempotência; `timeoutMs` nos stores de
+  Redis. O CORS permite `Idempotency-Key`.
+- **logs**: todo registro leva `timestamp`, e `readNewestLogEntries` lê uma página dos
+  arquivos. As páginas de log usam essa leitura: antes carregavam todos os arquivos inteiros.
+- **websockets**: `whenFull: "refuse"`, `hasRoomFor` e `heartbeatTimeoutSeconds`.
+- **integrations**: `reconnectDelayMs` e `pingIntervalMs` no WhatsApp; `ttlSeconds` no
+  `WebPushDispatcher`.
+- **db**: `outboxEvent(topic, payload)` mantém a ordem dos eventos escritos numa transação, e
+  `OutboxRelayOptions.leaseMs`.
+- **cache**, **sse**: `CacheManager.lookup`, `EventStream.onClose` e `overflowed`.
+
+### Corrigido
+
+- **downloads**: pedir uma pasta, ou fechar o navegador no meio, encerrava o processo. Um
+  `Range` impossível responde 416.
+- **websockets**, **queue**, **integrations**: frame malformado, conexão perdida com o RabbitMQ
+  ou handler que lança encerravam o processo. Consumidores e assinaturas do WhatsApp voltam
+  sozinhos.
+- **sse**: o streaming funciona em `POST`, e um cliente que sai é esquecido.
+- **api**: `bodySizeLimitMiddleware` não perde mais o corpo quando roda antes do parser.
+  Cookie malformado não derruba mais a request. O limite de corpo, o rate limit e o throttle
+  liberam a memória das chaves vencidas, e um Redis parado não segura mais as requests.
+- **logs**: o `JSONLogger` nunca lança, sobrevive a um arquivo que não consegue escrever e
+  guarda a pilha e a causa de um erro, mas não os outros campos, onde os clientes deixam
+  cabeçalhos e parâmetros.
+- **api**: o erro de outra API, com status e `type`, é um 500. A mensagem dele podia chegar ao
+  cliente como se o corpo da request estivesse errado.
+- **db**: o backup de um SQLite em uso saía vazio. A trilha de auditoria enxerga edição dentro
+  de coluna JSON, inclusive `bigint`. O `OutboxRelay` publica cada evento uma vez com vários
+  relays rodando.
+- **cli**: o projeto gerado instala e sobe.
+- **oauth**: erro dentro de um 200, token ausente ou perfil sem id lançam `OAuthError`.
+- **admin**: importar um CSV mantém o padrão das colunas que ele não tem. Id e filtro
+  malformados não respondem mais 500. Exclusão recusada diz o motivo, e excluir o que não
+  existe é 404. As listas de opções pedem o limite ao banco. O Redoc carrega numa instalação
+  com pnpm.
+
 ## [0.34.0] — 2026-12-24
 
 ### Segurança

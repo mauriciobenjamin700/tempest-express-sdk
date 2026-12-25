@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Node.js >= 20**
+- **Node.js >= 20.12**
 - **TypeScript >= 5.7** (recommended)
 - **zod >= 4** — a required peer dependency (see below)
 
@@ -44,6 +44,19 @@ cp .env.example .env
 npm run dev
 ```
 
+The generated `src/core/settings.ts` reads `.env` when it exists. A variable already set
+in the environment wins over the file, so production does not need one:
+
+```ts
+import { existsSync } from "node:fs";
+
+if (existsSync(".env")) process.loadEnvFile(".env");
+```
+
+!!! info "Node 20.12 or newer"
+    `process.loadEnvFile` is part of Node since 20.12, the oldest version the SDK
+    supports.
+
 ## CLI commands
 
 | Command | What it does |
@@ -56,6 +69,13 @@ npm run dev
 | `tempest-express lint [--dir .]` | Run the Biome check in a project |
 | `tempest-express config [--dir .]` | Print the resolved base settings (reads `.env`) |
 | `tempest-express user --email <e> --password <p> [--admin]` | Print a ready-to-insert user record (bcrypt hash) |
+
+`new`, `generate` and `docker-compose` **never overwrite your files**: when one of them
+already exists, the command lists it and writes nothing. Add `--force` to overwrite.
+
+The `docker-compose.yml` publishes Postgres and Redis on `127.0.0.1` only: your service
+reaches them, and the network does not. The generated service also listens on `127.0.0.1`,
+until you change `HOST`.
 
 ## Recommended tsconfig
 

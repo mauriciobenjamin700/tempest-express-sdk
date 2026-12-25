@@ -6,7 +6,7 @@
  * a hex color. Compose them into schemas with `z.object({ price: priceField })`.
  */
 
-import { z } from "@/schemas/base";
+import { type Preprocessed, z } from "@/schemas/base";
 
 // --- Integers ---------------------------------------------------------------
 
@@ -65,9 +65,17 @@ export const priceField = z.string().regex(/^\d+(?:\.\d{1,2})?$/, {
 
 // --- Booleans ---------------------------------------------------------------
 
-/** Message shown when a value is neither a boolean nor a boolean-ish token. */
-const LOOSE_BOOLEAN_ERROR =
-  'Must be a boolean value such as "true", "false", "1", "0", "yes" or "no".';
+/**
+ * A boolean, or one of the texts that stand for one. The type names no more than that,
+ * for the reason given in {@link Preprocessed}: `z.stringbool` has changed class since.
+ */
+const booleanToken: z.ZodType<boolean> = z.union([z.boolean(), z.stringbool()], {
+  error: 'Must be a boolean value such as "true", "false", "1", "0", "yes" or "no".',
+});
+
+/** Read an empty or whitespace-only text as an absent value. */
+const blankAsAbsent = (value: unknown): unknown =>
+  typeof value === "string" ? value.trim() || undefined : value;
 
 /**
  * A boolean read from a **textual** source — a query string or an environment
@@ -93,13 +101,22 @@ const LOOSE_BOOLEAN_ERROR =
  * @param defaultValue - The value used when the field is absent or empty.
  * @returns A zod schema producing a `boolean`.
  */
-export function looseBoolean(defaultValue: boolean) {
+export function looseBoolean(
+  defaultValue: boolean,
+): Preprocessed<z.ZodDefault<z.ZodType<boolean>>> {
   return z
-    .preprocess(
-      (value) => (typeof value === "string" ? value.trim() || undefined : value),
-      z
-        .union([z.boolean(), z.stringbool()], { error: LOOSE_BOOLEAN_ERROR })
-        .default(defaultValue),
-    )
+    .preprocess(blankAsAbsent, booleanToken.default(defaultValue))
     .openapi({ type: "boolean", default: defaultValue });
+}
+
+/**
+ * {@link looseBoolean} for a value that means something when it is not there at all, such
+ * as the filter `?isActive=`, so there is no default to fall back to.
+ *
+ * @returns A zod schema producing a `boolean`, or `undefined` when absent or empty.
+ */
+export function optionalLooseBoolean(): Preprocessed<z.ZodOptional<typeof booleanToken>> {
+  return z
+    .preprocess(blankAsAbsent, booleanToken.optional())
+    .openapi({ type: "boolean" });
 }

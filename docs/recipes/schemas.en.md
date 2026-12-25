@@ -82,12 +82,13 @@ What the base already brings:
 | --- | --- | --- |
 | `id` | `string` (uuid) | The record's unique id. |
 | `isActive` | `boolean` | Soft-delete flag. |
-| `createdAt` | `Date` (coerce) | Creation timestamp (UTC). |
-| `updatedAt` | `Date` (coerce) | Last-update timestamp (UTC). |
+| `createdAt` | `Date` | Creation timestamp (UTC). |
+| `updatedAt` | `Date` | Last-update timestamp (UTC). |
 
-!!! note "`z.coerce.date()` accepts strings"
-    `createdAt`/`updatedAt` use `z.coerce.date()`, so an ISO string coming from
-    the DB or JSON becomes a `Date` automatically on parse.
+!!! note "The dates accept text"
+    An ISO string in `createdAt`/`updatedAt`, coming from the DB or JSON, becomes a
+    `Date` on parse. `null` is refused, and the OpenAPI document says
+    `format: date-time`, never null.
 
 ---
 
@@ -149,17 +150,20 @@ import {
   paginationSchema,
   getConditions,
   getPaginationConditions,
+  optionalLooseBoolean,
   z,
 } from "tempest-express-sdk";
 
 const userItem = z.object({ id: z.string(), name: z.string() });
 const UserPage = paginationSchema(userItem);
 
+const userFilter = paginationFilterSchema.extend({
+  orderBy: z.enum(["name", "createdAt"]).optional(), // the columns a client may sort by
+  isActive: optionalLooseBoolean(),                  // a domain filter
+});
+
 router.get("/api/users", async (req, res) => {
-  // extend the base filter with domain filters
-  const filter = paginationFilterSchema
-    .extend({ isActive: z.coerce.boolean().optional() })
-    .parse(req.query);
+  const filter = userFilter.parse(req.query);
 
   const page = await repo.paginate({
     ...getPaginationConditions(filter),      // { page, pageSize, orderBy, ascending }
@@ -170,9 +174,22 @@ router.get("/api/users", async (req, res) => {
 });
 ```
 
-`paginationFilterSchema` brings `page` (≥1, default 1), `pageSize` (≥1, default
+`paginationFilterSchema` brings `page` (≥1, default 1), `pageSize` (1 to 1000, default
 20), `orderBy?` and `ascending` (default `true`) — the names match
 `BaseRepository.paginate`'s arguments, so they forward with no renaming.
+
+Above the limit the answer is **422**, so one request cannot read the whole table. To
+choose another limit, build the filter yourself:
+
+```ts
+import { makePaginationFilterSchema } from "tempest-express-sdk";
+
+const auditFilter = makePaginationFilterSchema({ maxPageSize: 5000 });
+```
+
+Listing the columns in `orderBy` answers `?orderBy=nope` with **422** and shows the options
+in the OpenAPI document. `BaseService.paginate` also refuses a column the model does not
+have.
 
 - **`getPaginationConditions(filter)`** → extracts `{ page, pageSize, orderBy, ascending }`.
 - **`getConditions(filter)`** → strips the pagination keys and returns **only**
@@ -191,8 +208,6 @@ skipping.
 import {
   cursorPaginationFilterSchema,
   cursorPaginationSchema,
-  encodeCursor,
-  decodeCursor,
   z,
 } from "tempest-express-sdk";
 
@@ -200,39 +215,26 @@ const userItem = z.object({ id: z.string(), name: z.string() });
 const UserFeed = cursorPaginationSchema(userItem);
 
 router.get("/api/users/feed", async (req, res) => {
-  const f = cursorPaginationFilterSchema.parse(req.query); // { cursor?, limit, orderBy, ascending }
-  const after = f.cursor ? decodeCursor(f.cursor) : undefined;
-
-  // `BaseRepository.list(filters)` returns the matching rows (no limit on the
-  // repo); order by `id` and slice the page in the app.
-  const rows = (await repo.list(after ? { id: { gt: String(after.id) } } : {})).sort(
-    (a, b) => a.id.localeCompare(b.id),
-  );
-
-  const hasMore = rows.length > f.limit;
-  const items = rows.slice(0, f.limit);
-  const last = items.at(-1);
-
-  res.json(
-    UserFeed.parse({
-      items: items.map((u) => ({ id: u.id, name: u.name })),
-      nextCursor: hasMore && last ? encodeCursor({ id: last.id }) : null,
-      hasMore,
-      limit: f.limit,
-    }),
-  );
+  const { cursor, limit, ascending } = cursorPaginationFilterSchema.parse(req.query);
+  const page = await repo.cursorPaginate({
+    cursor: cursor ?? null,
+    limit,
+    ascending,
+    orderBy: "createdAt",
+  });
+  res.json(UserFeed.parse({ ...page, hasMore: page.nextCursor !== null, limit }));
 });
 ```
 
-- **`encodeCursor(payload)`** → URL-safe base64url (no padding).
-- **`decodeCursor(cursor)`** → back to the object; throws `Error` if the cursor
-  is invalid.
+The database reads only the page asked for, and `BaseRepository` completes the ordering
+with the primary key: rows with the same date never repeat or go missing between pages.
 
-!!! note "The repository paginates offset natively"
-    `BaseRepository.paginate` covers offset out of the box. `list(filters)` takes
-    **only** conditions (`WhereInput`) — no `limit`/`orderBy` — so you assemble a
-    cursor with `list({ id: { gt } })` + these helpers + slicing in the app. The
-    full pattern is in [Database](database.md).
+- A cursor no page issued answers **422** `VALIDATION_ERROR`, with
+  `details.field: "cursor"`.
+- **Do not hand the client's `orderBy` straight to the repository.** When it may choose,
+  list the columns: `cursorPaginationFilterSchema.extend({ orderBy: z.enum(["createdAt", "name"]).default("createdAt") })`.
+- **`encodeCursor(payload)`** and **`decodeCursor(cursor)`** are for a source that is not
+  a repository, such as another API. An invalid cursor in `decodeCursor` is a 422 too.
 
 !!! tip "Offset or cursor?"
     **Offset** for table screens with "page 3 of 12". **Cursor** for infinite
@@ -254,4 +256,4 @@ For the **delta-sync** mode (offline-first, `since`/`serverTime`) see
   `*ResponseSchema` — and **parse the output** so you don't leak fields.
 - `paginationFilterSchema` + `paginationSchema(item)` for offset;
   `cursorPaginationFilterSchema` + `cursorPaginationSchema(item)` +
-  `encodeCursor`/`decodeCursor` for cursor. ✅
+  `BaseRepository.cursorPaginate` for cursor. ✅

@@ -79,14 +79,26 @@ const app = await createApp({
 |---|---|---|
 | `GET` | `/admin` | Brand + lista de recursos |
 | `GET` | `/admin/:resource/_meta` | Campos + operações suportadas |
-| `GET` | `/admin/:resource` | Lista paginada (`?page=&pageSize=` + filtros) |
+| `GET` | `/admin/:resource` | Lista paginada (`?page=&pageSize=` + filtros); até 1000 por página |
 | `GET` | `/admin/:resource/:id` | Detalhe (404 se ausente) |
 | `POST` | `/admin/:resource` | Cria (valida `createSchema`) |
-| `PATCH` | `/admin/:resource/:id` | Atualiza (valida `updateSchema`) |
-| `DELETE` | `/admin/:resource/:id` | Remove (204) |
+| `PATCH` | `/admin/:resource/:id` | Atualiza (valida `updateSchema`; 404 se não existir) |
+| `DELETE` | `/admin/:resource/:id` | Remove (204; 404 se não existir) |
 
 Operação de escrita ausente no recurso → **405**; recurso desconhecido → **404**;
 payload inválido → **422**.
+
+`PATCH` e `DELETE` chamam o `get` do recurso antes da escrita: `update` e `remove`
+não dizem se o registro existia, e uma exclusão que não excluiu nada não pode
+responder que deu certo.
+
+!!! info "O que o banco recusa não é 500"
+    Registro que colide com outro (unique, chave estrangeira) responde **409**, e o
+    que está errado por si só (`NOT NULL`, `CHECK`, texto longo demais, valor de
+    outro tipo) responde **422**. O `detail` traz o motivo do driver, com a
+    constraint e a coluna quando ele informa, e nunca o SQL nem os parâmetros: esses
+    vão para o log do servidor. Id que não é valor do tipo da chave, como `abc` para
+    um `uuid`, é **404**.
 
 ## Recapitulando
 

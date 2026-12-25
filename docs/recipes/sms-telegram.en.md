@@ -22,6 +22,10 @@ const stop = await tg.onMessage((msg) => {
 // later: await stop();
 ```
 
+Messages arrive one at a time, in order. If your handler throws, the error goes to the log
+with the message id and the next one follows; that one is not delivered again. A failed
+poll is logged and tried again.
+
 ## SMS (Twilio)
 
 A Twilio REST client. Sending is dependency-free; receiving is via webhook (SMS
@@ -38,6 +42,11 @@ const sms = new TwilioSmsProvider({
 
 await sms.sendText("+15551112222", "Your code is 1234");
 ```
+
+!!! note "One send, one attempt"
+    Twilio and Telegram have no idempotency key. After a 502 or a dropped connection
+    nobody can tell whether the message went out, so the provider does not repeat it: it
+    throws, and the caller decides whether sending twice is worth the risk.
 
 ### Inbound webhook (validated)
 
@@ -62,7 +71,9 @@ const app = await createApp({
 });
 ```
 
-Invalid signature → **401**. Responds with an empty `<Response></Response>` (TwiML).
+Invalid signature → **401**. Responds with an empty `<Response></Response>` (TwiML). An
+empty `authToken` (the environment variable nobody set) throws at boot instead of opening
+the endpoint; in development, to accept unsigned messages, leave the option out.
 
 ## Email as a channel
 
@@ -111,6 +122,10 @@ const hub = new MessagingHub()
 await hub.send("sms", "+15551112222", "Code 1234");
 await hub.broadcast("whatsapp", numbers, "Notice");
 ```
+
+With `{ idempotencyKey: "promo-42" }`, each recipient gets a key of its own
+(`promo-42:5511...`). Repeating the broadcast after a failure only sends to whoever has not
+received it, on the channels that take the key (WhatsApp).
 
 !!! note "Per-channel capabilities"
     `sendText`/`sendMedia`/`status` exist on all. `onMessage` exists where there

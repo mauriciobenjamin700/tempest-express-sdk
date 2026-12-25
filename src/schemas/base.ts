@@ -55,6 +55,36 @@ export function toDict(
 }
 
 /**
+ * What `z.preprocess` returns, by the name every zod 4 has for it.
+ *
+ * The type declarations of the package would otherwise name `ZodPreprocess`, which zod
+ * has since 4.4. An older one, still accepted as a peer, turns it into `any` silently.
+ */
+export type Preprocessed<S extends z.ZodType> = z.ZodPipe<
+  z.core.$ZodTransform<unknown, unknown>,
+  S
+>;
+
+/**
+ * A date, or the text a JSON body and a query string carry it as.
+ *
+ * `z.coerce.date()` hands the value to `new Date`, which reads `null` and `false` as 1970
+ * instead of refusing them, and it makes the OpenAPI document declare the field nullable.
+ * The metadata is pinned to what the client sees.
+ *
+ * @returns A zod schema producing a `Date`.
+ */
+export function dateField(): Preprocessed<z.ZodDate> {
+  return z
+    .preprocess(
+      (value) =>
+        typeof value === "string" || typeof value === "number" ? new Date(value) : value,
+      z.date(),
+    )
+    .openapi({ type: "string", format: "date-time" });
+}
+
+/**
  * Response schema fields every ORM record carries (`id`, `isActive`,
  * `createdAt`, `updatedAt`). Mirrors `BaseResponseSchema`. Extend it with
  * `baseResponseSchema.extend({ ... })` to build concrete `*ResponseSchema`s.
@@ -64,12 +94,12 @@ export const baseResponseSchema = z.object({
   isActive: z
     .boolean()
     .openapi({ description: "Whether the record is active (soft-delete flag)." }),
-  createdAt: z.coerce
-    .date()
-    .openapi({ description: "The creation timestamp of the record (UTC)." }),
-  updatedAt: z.coerce
-    .date()
-    .openapi({ description: "The last update timestamp of the record (UTC)." }),
+  createdAt: dateField().openapi({
+    description: "The creation timestamp of the record (UTC).",
+  }),
+  updatedAt: dateField().openapi({
+    description: "The last update timestamp of the record (UTC).",
+  }),
 });
 
 /** The inferred TS type of a {@link baseResponseSchema} payload. */

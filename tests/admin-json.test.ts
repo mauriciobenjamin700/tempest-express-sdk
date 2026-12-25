@@ -97,6 +97,18 @@ describe("admin router", () => {
     expect(meta.operations.create).toBe(true);
   });
 
+  it("never asks a resource for more than 1000 rows", async () => {
+    for (const [asked, given] of [
+      ["1000000", 1000],
+      ["50", 50],
+      ["-5", 1],
+      ["many", 20],
+    ] as const) {
+      const response = await fetch(`${base}/admin/widgets?pageSize=${asked}`);
+      expect(((await response.json()) as { pageSize: number }).pageSize).toBe(given);
+    }
+  });
+
   it("does full CRUD", async () => {
     const list = (await (await json("/admin/widgets")).json()) as { total: number };
     expect(list.total).toBe(1);
@@ -126,6 +138,22 @@ describe("admin router", () => {
       (await json(`/admin/widgets/${created.id}`, { method: "DELETE" })).status,
     ).toBe(204);
     expect((await json("/admin/widgets/missing")).status).toBe(404);
+  });
+
+  it("answers 404 to a write on a record that is not there", async () => {
+    const patched = await json("/admin/widgets/nope", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Ghost" }),
+    });
+    expect(patched.status).toBe(404);
+    expect((await json("/admin/widgets/nope")).status).toBe(404);
+
+    const remove = () => json("/admin/widgets/1", { method: "DELETE" });
+    expect((await remove()).status).toBe(204);
+    const again = await remove();
+    expect(again.status).toBe(404);
+    expect(await again.json()).toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("validates create input (422)", async () => {

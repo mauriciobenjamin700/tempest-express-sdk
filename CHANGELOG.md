@@ -4,6 +4,152 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres
 to [SemVer](https://semver.org/).
 
+## [0.35.0] — 2026-12-25
+
+A full review of the library: every area was read by someone who had not written it, and what
+could be reproduced was fixed. Upgrade if you use password reset, MFA, the admin, downloads,
+uploads, WebSockets, RabbitMQ or idempotency keys.
+
+### Before you upgrade
+
+- **`tempest-db-js` 0.12.0 or later is required.** Read its notes on stopping old outbox
+  relays before the upgrade.
+- **Password reset needs `onPasswordResetRequested`** in `makeAuthRouter`: it receives the
+  token and sends it to the owner of the account. Without it, the router throws when it is
+  built. `exposePasswordResetToken: true` brings the old answer back, for development only.
+- **`NODE_ENV=production` refuses published secrets.** `loadSettings` throws while
+  `JWT_SECRET`, `MINIO_ACCESS_KEY` or `MINIO_SECRET_KEY` has the default of the SDK.
+- **An empty secret stops the start**: webhook secrets, API keys, the Twilio token and
+  `JWTUtils`. With `process.env.X ?? ""`, set the variable. In `loadSettings`, the three
+  above and `DATABASE_URL` throw when they are set and empty, in any environment.
+- **`CORS_ORIGINS=*` now opens CORS.** The list the settings produce, `["*"]`, matched no
+  origin before. Without the variable, or with it empty, CORS stays closed.
+- **Dashboards and alerts over metrics**: the `route` label is now the whole pattern
+  (`/users/:id`, not `/:id`), and unknown paths share `(unmatched)`.
+- **Idempotency**: mount the middleware after authentication. Responses stored before the
+  upgrade are not found.
+- **Refresh tokens issued before the upgrade** keep their expiry when they are refreshed. When
+  it comes, 14 days at most by default, the user logs in again.
+- **`backupDatabase("sqlite:///app.db")`** is a relative path, as in the engine. An absolute one
+  takes four slashes: `sqlite:////var/lib/app.db`.
+- **`url()` of a storage encodes the key.** Pass the key as it was saved: one you had encoded
+  yourself comes out encoded twice.
+- **`RedisCacheManager.clear()`** with a prefix needs a client with `scan`.
+
+### Security
+
+- **auth**: the password reset answered with the token itself, so anyone could take over an
+  account by knowing its email. The answer is now the same for every email, and the token
+  only goes to `onPasswordResetRequested`.
+- **auth**: refresh and MFA tokens were accepted as access tokens, and enrolling again turned
+  the second factor off. Both kinds get a 401 as a bearer (`acceptTypes` admits types of your
+  own), and enrolling with MFA on asks for a current code.
+- **auth**: an MFA code works once, and five wrong ones in five minutes answer 429. A reset
+  token works once, even when sent twice at the same time, retires the other links and ends
+  the sessions opened with the old password.
+- **auth**: signing up no longer hands tokens to an account that still has to be activated
+  (`tokens: null`). An unknown email costs as much as a wrong password, in the API and in the
+  admin login. A new password over 72 bytes, which bcrypt would cut, is refused with 422.
+- **idempotency**: a stored response could be replayed to another user, and two requests with
+  the same key could both run. A key belongs to who used it; a repeat that arrives while the
+  first runs gets 409 `IDEMPOTENCY_KEY_IN_USE`, and one with another body gets 422
+  `IDEMPOTENCY_KEY_REUSED`.
+- **webhooks**: `WebhookSignatureVerifier` could check the signature of an empty body when
+  another parser had read the request. It verifies the bytes that arrived.
+- **storage**, **downloads**: `LocalUploadStorage` and `resolveDownloadPath` refuse any path
+  that leaves the root, symlinks included.
+- **admin**: `accessPolicy` applies to related models everywhere they show up. A form can no
+  longer change `Object.prototype`. The SQL console sees the writes inside CTEs,
+  `SELECT … INTO` and functions that act, and a read-only console runs in a read-only
+  transaction on PostgreSQL and MySQL. A refused write shows the reason, never the SQL or its
+  values. CSV exports cannot carry a formula.
+- **db**: `backupDatabase` no longer puts the password in the command line or in errors.
+- **cli**: the generated `docker-compose.yml` publishes Postgres and Redis on `127.0.0.1` only.
+
+### Changed
+
+- **api**: `RecordNotFound` from a repository answers 404, and an invalid cursor answers 422,
+  `decodeCursor` included. Both were a 500. An undecodable path answers 400 `INVALID_PATH`.
+- **api**: `runServer` rejects when it cannot listen; it used to report success on a port in
+  use.
+- **schemas**: `paginationFilterSchema` refuses a `pageSize` above 1000.
+  `makePaginationFilterSchema({ maxPageSize })` sets another limit. Date fields refuse `null`,
+  and `BaseService.paginate` answers an unknown `orderBy` with 422.
+- **schemas**: CNPJ fields accept the alphanumeric format and return upper case.
+- **settings**: an environment variable set to nothing counts as absent. `CORS_ORIGINS` is
+  empty by default. `MINIO_PUBLIC_SECURE` refuses typos.
+- **http client**: `HTTPClient` repeats a `POST` or `PATCH` only with an `Idempotency-Key` or
+  `retryNonIdempotent`. `timeoutMs` bounds each wait for data, body included, and throws
+  `TimeoutError`; `Retry-After` is honored. Twilio, Telegram and WhatsApp sends are made once.
+- **queue**: `RabbitBroker` handles 10 messages at a time (`prefetch`), and `publish` waits
+  for the broker's confirmation. `MemoryBroker` gives each message to one subscriber in
+  turns, as RabbitMQ does, and logs a handler that fails instead of rejecting `publish`.
+- **websockets**: a message over 64 KiB closes the connection (`maxMessageBytes`), and so do
+  4 MiB left unread (`maxBufferedBytes`), which also applies to SSE. A connection over the
+  user's limit closes with 4429, one that misses the heartbeat with 4408, and the limit no
+  longer counts connections without a login.
+- **cache**: `cached()` stores `null`. `RedisCacheManager.clear()` with a prefix deletes only
+  its keys; it used to erase the whole Redis database.
+- **integrations**: `WhatsAppProvider.onMessage` resolves once connected and may reject.
+  `checkNumber` throws when the gateway fails, instead of saying the number does not exist.
+  `broadcastText` adds the recipient to the idempotency key of each message.
+- **admin**: writes in the JSON API answer 404, 409 or 422 where they answered 500. Dates are
+  shown and read in UTC, and a form saves only what changed. The key of a new row can be
+  typed, and an existing one cannot change. Exports are sent in pages, with no
+  `Content-Length`. `requireWhereOnWrites` takes a `WHERE` that reads no column for none.
+- **rate limit**: `keyByHeader` returns a promise and takes `verify`. `AttemptThrottle` allows
+  exactly its budget; it let one more through.
+- **jobs**: `JobStore.start`, `succeed` and `fail` return 0 on a cancelled job.
+- **cli**: files are only overwritten with `--force`, and `.env` is read.
+- **types**: `signup()` may return `tokens: null`, and the date fields of the shared schemas
+  have no `.min()` or `.max()`.
+- **requires**: Node.js 20.12 or later.
+
+### Added
+
+- **auth**: `isAccessToken`, `PasswordUtils.verifyLogin`, `DEFAULT_PASSWORD_MIN_LENGTH`, and
+  optional store methods that keep single use across processes (`consumeResetToken`,
+  `clearUserResetTokens`, `consumeActivationToken`, `clearUserActivationTokens`,
+  `consumeStep`).
+- **api**: `captureRawBody` and `getRawBody`; `waitForBody` in `bodySizeLimitMiddleware`;
+  `scope`, `reservationTtlSeconds` and `maxBodyBytes` for idempotency; `timeoutMs` in the
+  Redis stores. CORS allows `Idempotency-Key`.
+- **logs**: every record carries a `timestamp`, and `readNewestLogEntries` reads a page of the
+  files. The logs pages use it: they loaded every file whole.
+- **websockets**: `whenFull: "refuse"`, `hasRoomFor` and `heartbeatTimeoutSeconds`.
+- **integrations**: `reconnectDelayMs` and `pingIntervalMs` on WhatsApp; `ttlSeconds` on
+  `WebPushDispatcher`.
+- **db**: `outboxEvent(topic, payload)` keeps the order of events written in one transaction,
+  and `OutboxRelayOptions.leaseMs`.
+- **cache**, **sse**: `CacheManager.lookup`, `EventStream.onClose` and `overflowed`.
+
+### Fixed
+
+- **downloads**: asking for a directory, or closing the browser midway, ended the process. An
+  unsatisfiable `Range` answers 416.
+- **websockets**, **queue**, **integrations**: a malformed frame, a lost RabbitMQ connection or
+  a handler that throws ended the process. Consumers and WhatsApp subscriptions come back by
+  themselves.
+- **sse**: streams work on a `POST`, and a client that leaves is forgotten.
+- **api**: `bodySizeLimitMiddleware` no longer loses the body when it runs before the parser.
+  A malformed cookie no longer fails the request. The body limit, the rate limit and the
+  throttle free the memory of expired keys, and a stopped Redis no longer holds requests.
+- **logs**: `JSONLogger` never throws, survives a file it cannot write, and keeps the stack
+  and the cause of an error, but not its other fields, where clients keep headers and
+  parameters.
+- **api**: the error of another API, with a status and a `type`, is a 500. Its message could
+  reach the client as if the request body were at fault.
+- **db**: the backup of a SQLite database in use came out empty. The audit trail sees edits
+  inside a JSON column, `bigint` included. `OutboxRelay` publishes each event once with several
+  relays running.
+- **cli**: a generated project installs and starts.
+- **oauth**: an error inside a 200, a missing token or a profile without an id throw
+  `OAuthError`.
+- **admin**: importing a CSV keeps the defaults of the columns it does not have. Malformed
+  ids and filters no longer answer 500. A refused deletion says why, and deleting what does
+  not exist is a 404. Dropdowns ask the database for their limit. Redoc loads from a pnpm
+  install.
+
 ## [0.34.0] — 2026-12-24
 
 ### Security

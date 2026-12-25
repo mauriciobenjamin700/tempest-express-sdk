@@ -135,7 +135,8 @@ describe("TenantScopedRepository isolation", () => {
       ...["softDelete", "restore", "bulkUpsert", "bulkInsertIgnore"],
     ];
     const internal = ["constructor", "scopeFilters", "scopeWrite", "scopeRows"];
-    internal.push("fire", "cursorKeys", "requireColumn");
+    internal.push("fire", "requireColumn", "applyUpdate", "keyAfter", "reread");
+    internal.push("anyKeyOf", "read", "orderKeys", "upsertSteps");
     const methods = Object.getOwnPropertyNames(BaseRepository.prototype);
     expect(methods.filter((name) => ![...covered, ...internal].includes(name))).toEqual(
       [],

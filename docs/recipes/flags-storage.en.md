@@ -57,6 +57,16 @@ res.setHeader("Content-Disposition", buildContentDisposition("report.pdf"));
 res.send(await storage.read("docs/report.pdf"));
 ```
 
+!!! warning "A key never leaves the root"
+    `save`, `read` and `delete` refuse, with a `ValidationException` (`422`), a
+    key that leaves `root`: `..`, a null byte or a symlink that points out of it. A
+    key that starts with `/` starts at the root. If a folder in the root is a link to another disk, mount
+    the disk there instead of linking to it.
+
+!!! info "`url()` comes encoded"
+    `storage.url("docs/note #1.pdf")` returns `/docs/note%20%231.pdf`, in both
+    backends. Pass the key as it is; encoding it first encodes it twice.
+
 ### S3 / MinIO
 
 `S3UploadStorage` implements the same interface over the `minio` client (an

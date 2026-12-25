@@ -53,6 +53,7 @@ import {
   BaseRepository,
   OutboxRelay,
   createEngine,
+  outboxEvent,
 } from "tempest-express-sdk";
 
 class OutboxModel extends BaseOutboxModel {
@@ -64,12 +65,7 @@ await engine.transaction(async (tx) => {
   const orders = new OrderRepository(tx);
   const outbox = new BaseRepository(OutboxModel, tx);
   const order = await orders.create({ tenantId, total: "10.00" });
-  await outbox.create({
-    topic: "order.created",
-    payload: { id: order.id },
-    sentAt: null,
-    lastError: null,
-  });
+  await outbox.create(outboxEvent("order.created", { id: order.id }));
 });
 
 // in a background worker:
@@ -82,6 +78,54 @@ await relay.run(1000); // drains every 1s; relay.stop() ends it
 
 Failures increment `attempts` and reschedule with backoff (`availableAt`); after
 `maxAttempts` the row becomes `failed` with the `lastError`.
+
+### In which order they go out
+
+The oldest first. PostgreSQL gives all the rows of a transaction the same `createdAt`, so
+`outboxEvent` also gives them growing ids: the events of a transaction are published in the
+order you made them.
+
+```ts
+await outbox.createMany([
+  outboxEvent("order.created", { id: order.id }), // first
+  outboxEvent("order.paid", { id: order.id }),    // second
+]);
+```
+
+If you write the row by hand, without `outboxEvent`, the database picks a random id, and
+events of the same transaction go out in any order.
+
+!!! note "A failure changes the order"
+    An event that failed waits for the backoff and goes out after the ones that came behind
+    it. With more than one relay, two events may also be published at the same time. When
+    the order matters to the consumer, send a version number or a date in the `payload`.
+
+### More than one relay
+
+You can run one relay in each replica of the service. A relay **takes** each event before
+publishing it, so the others leave it alone. If it dies halfway, the event comes back after
+`leaseMs` (5 minutes by default) and another relay publishes it:
+
+```ts
+new OutboxRelay(repository, publish, { leaseMs: 60_000 });
+```
+
+!!! tip "Make the lease longer than the slowest publish"
+    When `publish` takes longer than `leaseMs`, another relay presumes the first one is
+    dead and the event goes out twice.
+
+To shut down, wait for the promise of `run` before closing the engine. It settles when the
+current pass is over:
+
+```ts hl_lines="4-5"
+const running = relay.run(1000);
+
+process.on("SIGTERM", async () => {
+  relay.stop();
+  await running;
+  await engine.close();
+});
+```
 
 ---
 
@@ -183,7 +227,7 @@ const engine = new AsyncEngine(timed, "sqlite");
 ## 6. Database backup
 
 `backupDatabase` detects the dialect from the URL: `pg_dump` for Postgres (needs
-the binary on `PATH`), a file copy for SQLite.
+the binary on `PATH`), `VACUUM INTO` for SQLite.
 
 ```ts
 import { backupDatabase } from "tempest-express-sdk";
@@ -196,7 +240,19 @@ await backupDatabase(
 );
 ```
 
-In-memory SQLite throws (nothing to copy).
+You can back up while the service is running: SQLite includes what is still in the
+`-wal` file, which a copy of the file would miss. The backup only takes the place of the
+previous one when it is complete.
+
+The Postgres password goes to `pg_dump` through its environment, never through the
+arguments, which any user of the machine can list. It does not show up in the errors
+either.
+
+In-memory SQLite throws (nothing to copy), and so does a file that does not exist.
+
+!!! note "The path is the one the engine uses"
+    `sqlite://./app.db` and `sqlite:///app.db` are **relative** to the current directory.
+    An absolute path has four slashes: `sqlite:////var/lib/app.db`.
 
 ## Recap
 

@@ -15,6 +15,12 @@ const uri = totp.provisioningUri(secret, "ana@example.com"); // renderize como Q
 totp.verify(secret, "123456");                            // true / false (janela ±1)
 ```
 
+!!! warning "`verify` aceita o mesmo código mais de uma vez"
+    Um código vale por até 90 segundos. Num login, guarde o passo que
+    `totp.matchStep(secret, code)` devolve e recuse um igual ou menor, ou use o
+    [`MfaService`](auth.md#fluxos-mfa-ativacao-e-reset-de-senha), que já faz isso e limita
+    as tentativas.
+
 ## HTTP client resiliente
 
 `HTTPClient` embrulha o `fetch` nativo com retry (backoff) + circuit breaker por
@@ -25,11 +31,52 @@ import { HTTPClient, RetryPolicy } from "tempest-express-sdk";
 
 const http = new HTTPClient({
   baseUrl: "https://api.exemplo.com",
-  retryPolicy: new RetryPolicy(3, 200),   // 3 tentativas, backoff base 200ms
+  retryPolicy: new RetryPolicy(3, 200),   // até 3 novas tentativas, backoff base 200ms
   breakerThreshold: 5,                     // abre após 5 falhas seguidas
 });
 
 const res = await http.get("/status");
+```
+
+### O que é repetido
+
+Uma requisição que falhou pode ter feito o trabalho mesmo assim: o que se perdeu foi a
+resposta. Por isso só é repetido o que pode ser feito de novo sem duplicar nada, em falha
+de rede, timeout ou nos status `429`, `500`, `502`, `503` e `504`:
+
+| Requisição | Repete? |
+| --- | --- |
+| `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE` | Sim. |
+| `POST`, `PATCH` | Não. |
+| Qualquer uma com o header `Idempotency-Key` | Sim: o servidor reconhece a repetição. |
+| Uma cujo corpo é um stream | Não: a primeira tentativa já o consumiu. |
+
+```ts hl_lines="4"
+import { randomUUID } from "node:crypto";
+
+await http.post("/charges", {
+  headers: { "Idempotency-Key": randomUUID() },
+  body: JSON.stringify({ amount: 1990 }),
+});
+```
+
+Se a API não tem esse header e repetir um `POST` não faz mal, ligue para o client inteiro
+com `retryNonIdempotent: true`.
+
+O client também respeita o `Retry-After`. Quando o servidor pede uma espera maior que o
+`timeoutMs`, você recebe a resposta dele na hora e decide.
+
+### Timeout e cancelamento
+
+O `timeoutMs` (30s por padrão) é o maior **silêncio** aceito, não o tempo total: ele
+limita a espera pela resposta e cada espera por mais um pedaço do corpo. Um download
+longo continua enquanto chegam dados, e um que trava falha com `TimeoutError`.
+
+Passe um `signal` para desistir antes. Ele encerra a requisição, as novas tentativas e a
+leitura do corpo:
+
+```ts
+const res = await http.get("/report", { signal: controller.signal });
 ```
 
 ## Web Push (VAPID)
@@ -44,8 +91,9 @@ import { WebPushDispatcher, WebPushGoneError } from "tempest-express-sdk";
 
 const push = new WebPushDispatcher({
   subject: "mailto:admin@exemplo.com",
-  publicKey: process.env.VAPID_PUBLIC!,
-  privateKey: process.env.VAPID_PRIVATE!,
+  publicKey: settings.VAPID_PUBLIC_KEY,
+  privateKey: settings.VAPID_PRIVATE_KEY,
+  ttlSeconds: settings.WEBPUSH_DEFAULT_TTL_SECONDS,
 });
 
 try {
@@ -53,6 +101,16 @@ try {
 } catch (err) {
   if (err instanceof WebPushGoneError) await removeSubscription(subscription);
 }
+```
+
+O `settings` vem do [`webPushSettingsShape`](settings.md).
+
+`ttlSeconds` é quanto tempo o serviço de push guarda a notificação para um aparelho que está
+offline: um dia em `WEBPUSH_DEFAULT_TTL_SECONDS`, ou quatro semanas se você não passar a
+opção. Para uma notificação que vence antes, diga na hora de enviar:
+
+```ts
+await push.send(subscription, { title: "Seu código: 123456" }, { ttlSeconds: 300 });
 ```
 
 ## Email

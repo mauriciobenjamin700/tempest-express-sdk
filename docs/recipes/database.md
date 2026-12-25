@@ -409,11 +409,13 @@ import {
   getConditions,
   getPaginationConditions,
   paginationFilterSchema,
+  z,
 } from "tempest-express-sdk";
 import { UserRepository } from "@/db/repositories/userRepository";
 
 const userFilterSchema = paginationFilterSchema.extend({
-  name: paginationFilterSchema.shape.orderBy, // string opcional → ilike pela convenção
+  orderBy: z.enum(["name", "createdAt"]).optional(), // as colunas que o cliente pode usar
+  name: z.string().optional(), // igualdade; a seção 4 mostra o `ilike`
 });
 
 router.get("/api/users", async (req, res) => {
@@ -427,13 +429,11 @@ router.get("/api/users", async (req, res) => {
 });
 ```
 
-!!! info "Paginação por cursor: helpers de schema prontos"
-    Para feeds/tabelas grandes, o SDK traz `cursorPaginationFilterSchema`,
-    `cursorPaginationSchema`, `encodeCursor` e `decodeCursor`. Hoje o
-    `BaseRepository` implementa só o modo offset; o cursor você monta com esses
-    helpers + uma query `list({ id: { gt: lastId } })` ordenada por `(orderBy,
-    id)`. O cursor é um JSON em base64 url-safe opaco — o cliente devolve
-    `nextCursor` literalmente até virar `null`.
+!!! info "Feed ou tabela grande? Pagine por cursor"
+    `repository.cursorPaginate({ cursor, limit, orderBy, ascending })` devolve
+    `{ items, nextCursor }` sem contar a tabela. O cliente manda `nextCursor` de volta,
+    como veio, até receber `null`. A rota completa está em
+    [Schemas](schemas.md#5-paginacao-por-cursor).
 
 **Recap:** `paginate` (offset) já entrega `items` + metadados; o par
 `getPaginationConditions` / `getConditions` separa paginação de filtros de

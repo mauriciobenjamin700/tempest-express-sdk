@@ -2,8 +2,8 @@
  * In-process SSE broker, mirroring `sse.broker.SSEBroker`.
  *
  * Tracks subscribers per channel and fans published events out to every live
- * {@link EventStream} on that channel. Single-process (no cross-replica
- * transport yet — a Redis pub/sub backend is a planned follow-up).
+ * {@link EventStream} on that channel. Single-process: `RedisSSEBroker` reaches the
+ * subscribers of every replica.
  */
 
 import { EventStream, type EventStreamOptions } from "@/sse/eventStream";
@@ -19,7 +19,8 @@ export class SSEBroker {
   constructor(private readonly streamOptions: EventStreamOptions = {}) {}
 
   /**
-   * Register a new subscriber stream on `channel`.
+   * Register a new subscriber stream on `channel`. It leaves the channel by itself when
+   * it closes, which `sseResponse` does when the client disconnects.
    *
    * @param channel - The channel name.
    * @returns A fresh {@link EventStream} to serve to the subscriber.
@@ -29,6 +30,7 @@ export class SSEBroker {
     const set = this.channels.get(channel) ?? new Set<EventStream>();
     set.add(stream);
     this.channels.set(channel, set);
+    stream.onClose(() => this.unregister(channel, stream));
     return stream;
   }
 
@@ -40,10 +42,9 @@ export class SSEBroker {
    */
   unregister(channel: string, stream: EventStream): void {
     const set = this.channels.get(channel);
-    if (!set) return;
-    set.delete(stream);
-    stream.close();
+    if (!set?.delete(stream)) return;
     if (set.size === 0) this.channels.delete(channel);
+    stream.close();
   }
 
   /**

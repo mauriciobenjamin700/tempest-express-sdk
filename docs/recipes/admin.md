@@ -200,7 +200,39 @@ const app = await createApp({
     `datetime-local` / date / time / `select` para enum / textarea JSON — com
     validação de obrigatórios e erro por campo re-renderizado no formulário.
     Escrita que o **banco** recusa (unique, FK, `NOT NULL`) volta pelo mesmo
-    caminho: `400` com a mensagem no topo do form, nunca `500`.
+    caminho: `400` com a mensagem no topo do form, nunca `500`. Uma exclusão
+    recusada, avulsa ou em massa, volta como aviso na página. Excluir uma linha
+    que não existe mais é `404`, e a ação em massa informa quantas linhas de fato
+    mudou.
+
+!!! info "O que o operador lê quando o banco recusa"
+    O motivo do driver, em uma linha: `The database refused this order: duplicate
+    key value violates unique constraint "order_reference_key" (reference)`. Ele
+    traz o nome da constraint e da coluna quando o driver informa, e nunca o SQL
+    nem os parâmetros, nos formulários, nos avisos, nos inlines e no relatório do
+    import. O erro completo, com o statement, vai para o log do servidor como
+    `Admin write refused`.
+
+    Erro que o seu código lança num hook ou num repository aparece com as suas
+    palavras: `throw new ConflictException({ message: "Referência já em uso" })`.
+
+!!! info "O que um save grava"
+    - **Só o que mudou.** Campo que volta do jeito que foi mostrado fica fora do
+      update. Salvar um formulário sem mexer não grava nada, e um controle que
+      não consegue mostrar o valor inteiro — os segundos de um datetime, um
+      booleano `NULL` — não o arredonda.
+    - **Data e hora são em UTC**, e o rótulo diz isso: `Starts At (UTC)`. Texto
+      sem fuso é lido como UTC, onde quer que o servidor rode.
+    - **Campo vazio é `NULL`** na coluna que aceita. Na coluna `NOT NULL` com
+      default que o banco preenche (`now()`), o formulário de criação deixa a
+      coluna de fora; um default que o formulário mostrou, se for apagado, é
+      pedido de novo.
+    - Colunas **JSON e array** são editadas como texto JSON, e as **binárias**
+      como base64. Uma string JSON mantém as aspas: `"texto"`.
+    - **A chave primária**, seja qual for o nome dela, é digitada no formulário de
+      criação quando o banco não a numera, e não é campo na edição. Com um
+      `identityField` diferente de `id`, o valor vai codificado na URL, então a
+      chave pode ter `/`, `?` ou `#`.
 
 ## 4. Segundo fator (opcional)
 
@@ -349,11 +381,25 @@ O CSV segue RFC 4180 (aspas duplicadas, campo entre aspas quando tem vírgula,
 aspas ou quebra de linha) e o JSON é um array de objetos coluna→valor. `Date`
 vira ISO, `bigint` vira string decimal, binário vira base64.
 
+!!! info "Texto com cara de fórmula sai com um apóstrofo"
+    A planilha executa a célula que começa com `=`, `+`, `-` ou `@`, então quem
+    consegue gravar um nome na tabela conseguiria rodar uma fórmula na máquina do
+    operador que abre o arquivo. No CSV, o texto que começa com um desses
+    caracteres, com tab ou com retorno de carro ganha um `'` na frente, que é como
+    a planilha marca a célula como texto. Coluna numérica não muda, e o JSON traz
+    o valor como está gravado. O import do admin remove o `'` de volta; um script
+    seu que leia o CSV precisa fazer o mesmo, ou ler o JSON.
+
 !!! danger "O teto existe por um motivo"
     Export é varredura de tabela inteira transmitida para um navegador.
     `makeAdminRouter(site, { exportMaxRows: 5000 })` limita quantas linhas saem
     (default `5000`) — é o que impede um clique curioso numa tabela grande de
     virar incidente. Suba o teto conscientemente.
+
+    As linhas são lidas e enviadas de 500 em 500, então a memória do processo não
+    cresce com o arquivo. Se o banco cair no meio, o download falha em vez de
+    terminar pela metade parecendo completo. No MySQL, ordenar por coluna `real`,
+    `enum` ou `bigint` lê tudo de uma vez, até o teto.
 
 ## 8. Select de chave estrangeira
 
@@ -375,9 +421,12 @@ site.register(
 );
 ```
 
-FK para tabela **não registrada** continua input de texto — um dropdown vazio
-seria pior que o campo cru. As opções são limitadas a 1000 linhas; acima disso
-a tabela de destino pede um campo de busca, não uma lista.
+FK para tabela **não registrada**, ou que o operador não pode ver (seção 9),
+continua input de texto — um dropdown vazio seria pior que o campo cru.
+
+As opções vêm na ordem do rótulo e param nas 1000 primeiras. Quando há mais, a
+lista termina com `Only the first 1000 are listed.`, e a tabela de destino pede um
+campo de busca (seção 15), não uma lista.
 
 ## 9. Controle de acesso por papel
 
@@ -406,6 +455,21 @@ precisam permitir. E o painel não mostra porta que responde erro — model sem
 `VIEW` some da sidebar e do dashboard, ação sem permissão some do dropdown de
 massa, e os botões **+ New**, **Edit** e **Delete** só aparecem quando a
 política deixa.
+
+Vale também para as telas dos **outros** models. Model sem `VIEW` se comporta
+nelas como se não estivesse registrado: a FK que aponta para ele vira campo de
+texto simples, no formulário e no filtro, sem dropdown, sem autocomplete e sem
+rótulo; o inline e a timeline de auditoria dele não aparecem. Num inline editável,
+alterar uma linha exige `EDIT` no filho, adicionar exige `CREATE` e remover exige
+`DELETE`.
+
+!!! danger "A política cobre models, e só models"
+    O **SQL console**, a página de **logs** e a de **tasks** não consultam a
+    `accessPolicy`. Uma vez habilitados, qualquer operador que consegue entrar
+    chega a eles, seja qual for o papel — e o console lê as tabelas dos models que
+    você negou. Habilite-os só quando todo operador puder usá-los, ou monte um
+    segundo `makeAdminRouter` com `prefix` próprio e um `authBackend` que só deixe
+    entrar quem deve.
 
 !!! info "404 e 403 querem dizer coisas diferentes"
     Flag desligada responde **404** — aquela view não existe neste painel.
@@ -514,8 +578,8 @@ site.register(
 Clicar numa aba aplica `?lens=<slug>`. Os filtros da lens são **ANDados** com o
 que o operador digitou, então busca e filtros continuam funcionando por cima
 dela; a ordenação da lens vale até o operador clicar num cabeçalho de coluna. A
-aba **All** volta para a listagem sem preset, e o `lens` viaja nos links de
-paginação, ordenação e export.
+aba **All** volta para a listagem sem preset, e o `lens` viaja no formulário de
+busca e filtros e nos links de paginação, ordenação e export.
 
 ## 13. Upload de arquivo e imagem
 
@@ -538,7 +602,10 @@ site.register(
 - O formulário vira `multipart/form-data` sozinho quando há campo de upload.
 - **Create**: arquivo obrigatório só quando a coluna é `NOT NULL` e sem default.
 - **Edit**: sem arquivo novo, mantém o atual (o form mostra `Current: …`); com
-  arquivo, substitui.
+  arquivo, substitui na coluna. O arquivo anterior continua no storage: o painel
+  não tem como saber quem mais aponta para ele.
+- O arquivo é gravado **depois** que o formulário valida. Se o banco recusar a
+  linha em seguida, o arquivo é removido: formulário rejeitado não deixa sobra.
 - A coluna guarda a **chave** do storage (`<slug>/<campo>/<uuid>.<ext>`); use o
   `uploadStorage` depois para servir ou baixar.
 
@@ -551,8 +618,8 @@ site.register(
 
 !!! danger "Teto de upload"
     `makeAdminRouter(site, { maxUploadBytes })` limita o tamanho aceito (default
-    10 MB). Arquivo acima do teto volta como erro no formulário, sem escrever
-    nada. O arquivo é bufferizado em memória — é o que um painel precisa (um
+    10 MB), para cada arquivo e para cada campo de texto do mesmo formulário. O
+    que passa do teto volta como erro no formulário, sem escrever nada. O arquivo é bufferizado em memória — é o que um painel precisa (um
     operador anexando um documento), não um caminho de ingestão em streaming.
 
 !!! warning "`uploadFields` exige `uploadStorage`"
@@ -572,11 +639,20 @@ site.register(new AdminModel({ model: OrderModel, canImport: true }));
 O arquivo é UTF-8 com header; colunas desconhecidas são ignoradas e as
 reconhecidas são as mesmas que o formulário edita. Cada linha passa pela mesma
 coerção e validação do formulário, e as que falham voltam numa tabela com o
-**número da linha da planilha** (começa em 2, porque a linha 1 é o header) e o
-motivo. As que passam são criadas — import parcial é resultado normal, não erro.
+**número da linha da planilha** (começa em 2, porque a linha 1 é o header, e
+conta as linhas em branco, que são puladas) e o motivo. As que passam são criadas — import parcial é resultado normal, não erro.
+
+Um arquivo não diz nada sobre a coluna que ele não tem, então ela fica com o
+default. Célula vazia é `NULL`, ou o default na coluna que não aceita `NULL`. Em
+coluna booleana valem `true`/`yes`/`on`/`1` e `false`/`no`/`off`/`0`, em
+maiúsculas ou minúsculas; outra palavra é erro naquela linha, não "não".
+
+Um CSV exportado pelo admin volta no import com os mesmos valores, inclusive os
+textos que o export protegeu com um `'`.
 
 !!! tip "O parser respeita a RFC 4180"
-    Campo entre aspas pode conter vírgula, quebra de linha e aspas duplicadas, e
+    Campo entre aspas pode conter vírgula, quebra de linha e aspas duplicadas, uma
+    aspa que nunca fecha é erro com o número da linha em que ela abriu, e
     o BOM que o Excel escreve é removido — sem isso o primeiro nome de coluna
     nunca casaria. Import que estraga justamente as linhas que alguém teve o
     trabalho de escapar é pior que import nenhum.
@@ -637,10 +713,14 @@ salvo num submit só que faz criação, edição e exclusão de uma vez.
 - Formset editável exige o model filho **registrado no mesmo site** e com
   `canEdit`; `canDelete` (no inline **e** no admin do filho) adiciona o checkbox
   de exclusão por linha.
-- A linha em branco com todos os campos vazios é ignorada — submeter o formset
+- A linha extra aparece quando o operador pode criar o filho e o formset tem toda
+  coluna que um filho novo exige; upload ou autocomplete obrigatório não cabe
+  nela, e aí o caminho é o botão **Add**.
+- Linha extra deixada como veio, com os defaults, é ignorada — submeter o formset
   sem preencher o extra não cria filho vazio.
 - Linha que falha na validação volta com o que o operador digitou e o erro por
-  campo; as outras linhas do mesmo submit são gravadas.
+  campo; as outras linhas do mesmo submit são gravadas e continuam na página, ao
+  lado dela.
 
 !!! danger "A FK do pai fica fora do formset"
     A coluna que aponta para o pai não é oferecida como campo: o pai daquela
@@ -654,7 +734,8 @@ salvo num submit só que faz criação, edição e exclusão de uma vez.
     tabela inteira.
 
 !!! info "Limite de linhas"
-    O bloco renderiza no máximo 50 filhos e diz quantos existem no total. Pai
+    O bloco renderiza os 50 filhos mais antigos (por `createdAt`; sem essa coluna,
+    os 50 primeiros pela chave primária) e diz quantos existem no total. Pai
     com mais filhos que isso quer a listagem do próprio filho com filtro, não
     um formset gigante na página do pai.
 
@@ -743,10 +824,39 @@ agrupa palavra-chave: `read`, `insert`, `update`, `delete`, `ddl`, `drop`
 Statement que o parser **não entende** cai em `admin` de propósito: construção
 que ninguém antecipou exige a capability mais privilegiada, não a menos.
 
+Vale o que o statement **faz**, não a primeira palavra dele, tanto para a
+política quanto para a trilha de auditoria:
+
+| Statement | Exige |
+| --- | --- |
+| `WITH d AS (DELETE FROM users … RETURNING id) SELECT * FROM d` | `read` + `delete` |
+| `SELECT * INTO copied FROM users` | `read` + `ddl` |
+| `INSERT … ON CONFLICT … DO UPDATE`, `ON DUPLICATE KEY UPDATE`, `REPLACE` | `insert` + `update` |
+| `COPY …`, `EXPLAIN …`, `DO $$ … $$` (o parser não os lê) | `admin` |
+| `SELECT … INTO OUTFILE` (MySQL) | `read` + `admin` |
+| `SELECT setval(…)`, `set_config(…)`, `pg_terminate_backend(…)`, `lo_export(…)`, `dblink(…)`, `query_to_xml(…)` e outras funções nativas que agem no servidor | `read` + `admin` |
+
+!!! info "Console só de leitura roda em transação só de leitura"
+    Uma função que **você** criou pode escrever com qualquer nome, e nenhuma
+    lista de nomes cobre isso. Por isso, no PostgreSQL e no MySQL, quando a
+    política concede só `read` e você não passou `run`, o statement roda dentro
+    de uma transação `READ ONLY` e o próprio banco recusa a escrita. O SQLite não
+    tem transação assim. Com o seu `run`, a conexão é sua: abra-a com o papel
+    restrito acima.
+
 Outras guardas: `requireWhereOnWrites` (default `true`) recusa `UPDATE`/`DELETE`
-sem `WHERE`; `allowTables`/`denyTables` restringem as tabelas — com allowlist,
-statement que não nomeia tabela nenhuma também é recusado, para `allowTables`
-falhar fechado; `maxRows` (default 200) limita o que volta para o navegador.
+sem `WHERE`, inclusive dentro de CTE — e um `WHERE` que não lê coluna nenhuma
+(`WHERE true`, `WHERE 1 = 1`) não limita nada, então conta como ausente;
+`allowTables`/`denyTables` restringem as
+tabelas — com allowlist, statement que não nomeia tabela nenhuma também é
+recusado, para `allowTables` falhar fechado, e com denylist é recusado o
+statement que o parser não lê, porque as tabelas dele são desconhecidas;
+`maxRows` (default 200) limita o que volta para o navegador.
+
+!!! warning "`maxRows` não limita o que o banco devolve"
+    O SQL do operador roda como foi escrito, então `SELECT * FROM eventos` traz a tabela
+    inteira para a memória do serviço antes do corte. Em tabela grande, escreva `LIMIT`, e
+    dê ao usuário do banco um `statement_timeout`.
 
 **Toda tentativa** — permitida ou recusada — vai para `onAudit`, com o SQL, o
 operador, o veredito, o motivo, a duração e a contagem de linhas. Hook que
@@ -792,14 +902,19 @@ próprio worker escreve.
 ```ts
 const jobs = new JobStore(JobModel, session);
 const job = await jobs.enqueue("nightly-export", { day });
+const id = String(job.id);
+if ((await jobs.start(id)) === 0) return; // cancelado na fila
 try {
-  await jobs.start(String(job.id));
   const rows = await exportOrders(day);
-  await jobs.succeed(String(job.id), { rows });
+  await jobs.succeed(id, { rows });
 } catch (error) {
-  await jobs.fail(String(job.id), error);
+  await jobs.fail(id, error);
 }
 ```
+
+Um run cancelado **continua cancelado**: `start`, `succeed` e `fail` não mudam nada nele e
+devolvem `0`. É assim que o worker descobre que não precisa começar. Um run que falhou
+pode começar de novo, com `jobs.start(id, 2)`.
 
 Cada transição é um método, não um update cru, então "terminou" sempre move as
 mesmas colunas juntas — status sem `finishedAt` é o tipo de linha meio escrita

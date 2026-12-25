@@ -33,6 +33,24 @@ settings.CORS_ORIGINS; // string[] (CSV → lista)
 Um valor ausente cai no default; um valor malformado (porta não-numérica, enum
 inválido) lança `ZodError` no boot — falha cedo, não em produção. ✅
 
+!!! tip "Usando um arquivo `.env`"
+    O `loadSettings` lê o ambiente, não arquivos. Carregue o arquivo uma linha antes, como
+    faz o projeto gerado pelo CLI:
+    `if (existsSync(".env")) process.loadEnvFile(".env");`
+
+### Variável vazia é variável ausente
+
+`PORT=` no `.env`, ou uma variável não definida que o Docker Compose repassa, chega como
+texto vazio. O `loadSettings` trata isso como ausente, para qualquer tipo:
+
+| Campo | `CAMPO=` vira |
+| --- | --- |
+| Com default (`PORT`, `HOST`, `LOG_DIR`…) | O default. |
+| `JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `DATABASE_URL` | Erro ao subir, em qualquer ambiente. |
+| `.optional()` | `undefined`. |
+| Obrigatório de outro tipo (`z.coerce.number()`) | `ZodError` no boot. |
+| Obrigatório de texto (`z.string()`) | `""` — use `z.string().min(1)` para recusar. |
+
 ---
 
 ## 2. Compondo fragmentos por domínio
@@ -73,7 +91,7 @@ Os fragmentos disponíveis:
 | --- | --- | --- |
 | `serverSettingsShape` | `HOST`, `PORT`, `DEBUG` | Bind do servidor. |
 | `databaseSettingsShape` | `DATABASE_URL` | Conexão do banco. |
-| `corsSettingsShape` | `CORS_ORIGINS` (CSV) | CORS. |
+| `corsSettingsShape` | `CORS_ORIGINS` (CSV, vazio por default) | CORS. |
 | `logSettingsShape` | `LOG_LEVEL`, `LOG_JSON`, `LOG_DIR` | Logging estruturado. |
 | `jwtSettingsShape` | `JWT_*` | Assinatura/verificação de JWT. |
 | `tokenSettingsShape` | `TOKEN_SECRET` | Guardas de segredo compartilhado (`X-Token`). |
@@ -85,7 +103,7 @@ Os fragmentos disponíveis:
 | `uploadSettingsShape` | `UPLOAD_*` | Storage local de uploads. |
 | `minioSettingsShape` | `MINIO_*` | Object storage MinIO/S3. |
 | `webPushSettingsShape` | `VAPID_*`, `WEBPUSH_*` | Web Push. |
-| `webSocketSettingsShape` | `WS_*` | Tuning do hub WebSocket. |
+| `webSocketSettingsShape` | `WS_*` | Limites e heartbeat do WebSocket ([como usar](realtime.md)). |
 
 `baseAppSettingsShape` já é `serverSettingsShape` + `databaseSettingsShape` +
 `corsSettingsShape` combinados.
@@ -146,6 +164,15 @@ schema.parse({}).TAGS;                     // ["a", "b"]
 
 É o mesmo mecanismo do `CORS_ORIGINS` e dos `UPLOAD_ALLOWED_*`.
 
+!!! tip "Lista vazia quando existe default"
+    `TAGS=` é ausente, então cai no default. Para dizer "nenhum", escreva só a vírgula:
+    `TAGS=,` vira `[]`.
+
+!!! info "O CORS começa fechado"
+    Sem `CORS_ORIGINS`, ou com ela vazia, nenhuma página de outra origem lê as respostas.
+    Diga as origens (`CORS_ORIGINS=https://app.example.com`), ou use `*` numa API que já é
+    pública.
+
 ---
 
 ## 4. Uma service completa
@@ -185,9 +212,12 @@ const jwt = new JWTUtils(settings.JWT_SECRET, {
 });
 ```
 
-!!! warning "Troque os segredos default"
-    `JWT_SECRET` e as chaves VAPID vêm com placeholders só para o app subir em
-    dev. Em produção, defina-os via ambiente — nunca comite segredos reais.
+!!! warning "Em produção, segredo público impede a subida"
+    `JWT_SECRET`, `MINIO_ACCESS_KEY` e `MINIO_SECRET_KEY` têm um valor padrão para o app
+    subir na sua máquina sem configurar nada. Esse valor está publicado no pacote: quem o
+    lê consegue assinar um token de qualquer usuário. Com `NODE_ENV=production`, o
+    `loadSettings` lança e diz quais variáveis faltam trocar; fora de produção, só registra
+    um aviso no log. Defina `NODE_ENV=production` no ambiente do servidor.
 
 ---
 
@@ -199,4 +229,5 @@ const jwt = new JWTUtils(settings.JWT_SECRET, {
   defaults do `tempest-fastapi-sdk`.
 - `envBoolean` (o mesmo helper que o `looseBoolean`) corrige o parse de
   booleanos e recusa token desconhecido; `envList` transforma CSV em lista.
-- Um valor inválido falha **no boot**, não em produção. 🚀
+- Uma variável vazia conta como ausente; um valor inválido falha **no boot**, não em
+  produção. 🚀

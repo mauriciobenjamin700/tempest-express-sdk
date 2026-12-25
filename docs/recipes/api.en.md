@@ -100,6 +100,19 @@ const app = await createApp({
     when another host needs to reach the service (e.g. a frontend in a separate
     container).
 
+!!! tip "A port that is taken"
+    `runServer` rejects when it cannot listen on the address (`EADDRINUSE`, `EACCES`).
+    With `await runServer(...)` at the top level of `main.ts`, the process ends with the
+    error on screen instead of staying up without serving anyone.
+
+!!! info "CORS with `*`"
+    `"*"` works alone or inside the list, so you can pass `settings.CORS_ORIGINS` as it
+    is. The answer carries a literal `*` and never allows credentials: another site can
+    read what is public, not what depends on a cookie.
+
+!!! info "Headers a page of another origin may send"
+    `Content-Type`, `Authorization`, `X-Request-ID` and `Idempotency-Key`.
+
 !!! note "`checks` is a list of `{ name, check }`"
     Each probe is `{ name: string, check: () => Promise<boolean> | boolean }`.
     `/health` runs them all, exposes the result under `checks`
@@ -175,7 +188,33 @@ errorHandling: {
 !!! info "A body Express refuses is the client's error"
     Malformed JSON answers **400** `INVALID_REQUEST_BODY`; a body over `jsonLimit`, **413**
     `REQUEST_BODY_TOO_LARGE`; an unknown encoding, **415** `UNSUPPORTED_MEDIA_TYPE`. The
-    body received never comes back in the response.
+    body received never comes back in the response. A path that cannot be decoded, such as
+    `/users/%ZZ`, answers **400** `INVALID_PATH`.
+
+    Those answers carry the `X-Request-ID` and the CORS headers too, so the browser lets
+    your frontend read the error.
+
+!!! info "What a repository throws is translated too"
+    `getById` for a record that does not exist answers **404** `NOT_FOUND`, without the
+    table name or the key. A cursor no page issued answers **422** `VALIDATION_ERROR`, with
+    `details.field: "cursor"`. The route needs no `try/catch`.
+
+### Translated messages: `catalog`
+
+```ts
+import { MessageCatalog, createApp } from "tempest-express-sdk";
+
+const catalog = new MessageCatalog(
+  { USER_NOT_FOUND: { "pt-BR": "Usuário não encontrado", en: "User not found" } },
+  "pt-BR",
+);
+
+const app = await createApp({ catalog });
+```
+
+`detail` comes out in the `Accept-Language` language, compared without regard to case.
+With no match, the catalog's default locale (the second argument) applies;
+`errorHandling: { defaultLocale }` replaces it.
 
 ---
 

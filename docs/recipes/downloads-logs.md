@@ -24,7 +24,7 @@ import {
 app.get("/files/:name", async (req, res, next) => {
   try {
     const path = resolveDownloadPath("/srv/uploads", req.params.name);
-    await sendFileDownload(req, res, path, { inline: false }); // 200 ou 206
+    await sendFileDownload(req, res, path, { inline: false }); // 200, 206 ou 416
   } catch (err) {
     next(err);
   }
@@ -41,8 +41,28 @@ força o download (`attachment`). O nome cai para o basename do arquivo.
 
 !!! danger "Sempre resolva caminhos vindos do cliente com `resolveDownloadPath`"
     Concatenar `req.params` num caminho abre porta para `../../etc/passwd`.
-    `resolveDownloadPath(root, rel)` normaliza e lança se o resultado escapar da
-    raiz.
+    `resolveDownloadPath(root, rel, subdir?)` recusa tudo o que sai da raiz: `..`,
+    byte nulo e link simbólico que aponta para fora. Um caminho que começa com `/`
+    começa na raiz. O `subdir` passa pela mesma verificação.
+
+!!! info "O que o cliente recebe para cada `Range`"
+    | O header | A resposta |
+    | --- | --- |
+    | `bytes=2-5`, `bytes=2-`, `bytes=-3` | `206` com aquele pedaço e `Content-Range: bytes 2-5/10` |
+    | `bytes=10-` num arquivo de 10 bytes | `416` com `Content-Range: bytes */10` |
+    | Malformado, em outra unidade, ou com vários intervalos | `200` com o arquivo inteiro |
+
+    O `416` também passa pelo `next(err)`, com o código `RANGE_NOT_SATISFIABLE`.
+    `Range` só vale em `GET`.
+
+!!! info "O que o cliente recebe quando não há arquivo"
+    Caminho que sai da raiz, arquivo que não existe e diretório respondem o mesmo
+    `404` (`NotFoundException`), sem dizer qual foi o caso. Por isso o
+    `next(err)` da receita importa: é ele que transforma a recusa em resposta.
+
+    Cliente que cancela o download no meio não é erro: o arquivo é fechado e a
+    promise resolve. Falha de disco no meio da transferência derruba a conexão e
+    rejeita a promise, porque um `200` já enviado não volta atrás.
 
 ---
 
@@ -66,6 +86,48 @@ logs.close(); // remove o sink e fecha os streams
 Os handlers de erro do SDK já marcam respostas 500 com `http_500`, então elas
 caem no `500.log` automaticamente.
 
+Um arquivo que não pode ser escrito (sem permissão, disco cheio) gera **um** aviso e
+fica de fora até o processo reiniciar. Sua API continua respondendo, e os registros
+continuam indo para stdout/stderr.
+
+### O que cada linha traz
+
+```ts
+import { JSONLogger } from "tempest-express-sdk";
+
+const logger = new JSONLogger("app.orders");
+
+try {
+  await charge(order);
+} catch (error) {
+  logger.error("Falha na cobrança", { orderId: order.id, error });
+}
+```
+
+```json
+{
+  "timestamp": "2026-12-24T12:00:00.000Z",
+  "level": "error",
+  "logger": "app.orders",
+  "message": "Falha na cobrança",
+  "requestId": "6f1c…",
+  "orderId": 42,
+  "error": { "name": "Error", "message": "card refused", "stack": "Error: card refused\n    at …" }
+}
+```
+
+Passe o próprio erro, não `String(error)`: nome, mensagem, stack e `cause` são
+escritos. Os outros campos do erro ficam de fora, porque um erro de banco carrega os
+parâmetros do comando que falhou.
+
+O log **nunca lança**: um `bigint` vira string e uma referência circular vira
+`"[Circular]"`.
+
+!!! tip "Escrevendo seu próprio sink"
+    O `addLogSink` entrega o registro com os valores originais. Transforme em texto com
+    `serializeLogRecord(record)`, que tem as mesmas garantias, em vez de
+    `JSON.stringify(record)`.
+
 ---
 
 ## 3. Endpoint de leitura dos logs
@@ -88,6 +150,15 @@ app.use(
 `warning` / `error` / `500`. Devolve `{ items, total, page, pageSize, pages }`;
 combine com `logEntrySchema` para tipar cada item.
 
+`source=all` junta os arquivos numa linha do tempo só, pela data do campo
+`timestamp` de cada registro. Um registro sem `timestamp` fica ao lado do vizinho
+que está antes dele no arquivo. Um arquivo que não dá para ler fica de fora, com um aviso
+no log.
+
+Os arquivos são lidos linha a linha, e só a página pedida fica na memória: um log de
+vários gigabytes demora, mas não derruba o serviço. Para a mesma leitura no seu código,
+use `readNewestLogEntries(dir, source, { skip, take, accept })`.
+
 ---
 
 ## Recapitulando
@@ -95,4 +166,5 @@ combine com `logEntrySchema` para tipar cada item.
 - `sendFileDownload` (Range/206) e `sendBytesDownload`; `resolveDownloadPath`
   contra traversal.
 - `configureFileLogging({ dir })` → per-nível + `500.log`; `close()` no shutdown.
+- `logger.error("…", { error })` escreve o erro inteiro, e o log nunca lança.
 - `makeLogsRouter({ dir, guards })` → leitura paginada. ✅

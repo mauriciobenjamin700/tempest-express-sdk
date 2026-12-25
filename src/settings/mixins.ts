@@ -20,8 +20,11 @@
  * fragments stay pure and testable.
  */
 
+import { DEFAULT_PREFETCH } from "@/queue/rabbit";
 import { z } from "@/schemas/base";
-import { looseBoolean } from "@/schemas/fields";
+import { looseBoolean, optionalLooseBoolean } from "@/schemas/fields";
+import { PUBLIC_DEFAULTS } from "@/settings/publicDefaults";
+import { DEFAULT_MAX_MESSAGE_BYTES } from "@/websockets/attach";
 
 /**
  * Parse an environment string into a boolean — the settings-facing name for
@@ -65,12 +68,12 @@ export const redisSettingsShape = {
 /** RabbitMQ connection settings (queue broker). */
 export const rabbitmqSettingsShape = {
   RABBITMQ_URL: z.string().default("amqp://guest:guest@localhost:5672/"),
-  RABBITMQ_PREFETCH_COUNT: z.coerce.number().int().min(1).default(10),
+  RABBITMQ_PREFETCH_COUNT: z.coerce.number().int().min(1).default(DEFAULT_PREFETCH),
 } as const;
 
 /** JWT signing/verification settings. */
 export const jwtSettingsShape = {
-  JWT_SECRET: z.string().default("change-me-change-me-change-me-32"),
+  JWT_SECRET: z.string().default(PUBLIC_DEFAULTS.JWT_SECRET),
   JWT_ALGORITHM: z.string().default("HS256"),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(1).default(3600),
   JWT_REFRESH_TTL_SECONDS: z.coerce
@@ -113,22 +116,13 @@ export const uploadSettingsShape = {
 /** MinIO / S3 object-storage settings. */
 export const minioSettingsShape = {
   MINIO_ENDPOINT: z.string().default("localhost:9000"),
-  MINIO_ACCESS_KEY: z.string().default("minioadmin"),
-  MINIO_SECRET_KEY: z.string().default("minioadmin"),
+  MINIO_ACCESS_KEY: z.string().default(PUBLIC_DEFAULTS.MINIO_ACCESS_KEY),
+  MINIO_SECRET_KEY: z.string().default(PUBLIC_DEFAULTS.MINIO_SECRET_KEY),
   MINIO_SECURE: looseBoolean(false),
   MINIO_REGION: z.string().default("us-east-1"),
   MINIO_DEFAULT_BUCKET: z.string().default("uploads"),
   MINIO_PUBLIC_ENDPOINT: z.string().optional(),
-  MINIO_PUBLIC_SECURE: z
-    .union([z.boolean(), z.string()])
-    .optional()
-    .transform((value) =>
-      value === undefined
-        ? undefined
-        : typeof value === "boolean"
-          ? value
-          : ["true", "1", "yes", "on"].includes(value.trim().toLowerCase()),
-    ),
+  MINIO_PUBLIC_SECURE: optionalLooseBoolean(),
 } as const;
 
 /** Web Push (VAPID) settings. */
@@ -154,14 +148,10 @@ export const sessionSettingsShape = {
 
 /** WebSocket hub tuning. */
 export const webSocketSettingsShape = {
-  WS_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).default(30),
+  WS_HEARTBEAT_SECONDS: z.coerce.number().int().min(0).default(30),
   WS_HEARTBEAT_TIMEOUT_SECONDS: z.coerce.number().int().min(1).default(60),
   WS_MAX_CONNECTIONS_PER_USER: z.coerce.number().int().min(1).default(5),
-  WS_MAX_MESSAGE_BYTES: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .default(64 * 1024),
+  WS_MAX_MESSAGE_BYTES: z.coerce.number().int().min(1).default(DEFAULT_MAX_MESSAGE_BYTES),
 } as const;
 
 /**

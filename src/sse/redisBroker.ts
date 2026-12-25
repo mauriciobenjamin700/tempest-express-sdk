@@ -9,7 +9,10 @@
  * rules) so the SDK never hard-depends on `redis`.
  */
 
+import { JSONLogger } from "@/core";
 import { EventStream, type EventStreamOptions } from "@/sse/eventStream";
+
+const logger = new JSONLogger("tempest_express_sdk.sse");
 
 /** Publisher side (the main client). */
 export interface RedisPublisherLike {
@@ -28,9 +31,24 @@ export interface RedisSSEBrokerOptions extends EventStreamOptions {
   prefix?: string;
 }
 
+/** What this replica knows about one channel. */
+interface ChannelLink {
+  /** The local subscribers. */
+  readonly streams: Set<EventStream>;
+  /**
+   * What Redis calls for each message. The same function for as long as the channel is
+   * known, because node-redis calls every distinct listener it was given.
+   */
+  readonly listener: (raw: string) => void;
+  /** Whether Redis delivers the channel to this replica. */
+  subscribed: boolean;
+  /** The last change asked to Redis; the next one waits for it. */
+  changing: Promise<void>;
+}
+
 /** Cross-replica SSE fan-out over Redis pub/sub. */
 export class RedisSSEBroker {
-  private readonly local = new Map<string, Set<EventStream>>();
+  private readonly links = new Map<string, ChannelLink>();
   private readonly prefix: string;
   private readonly streamOptions: EventStreamOptions;
 
@@ -53,35 +71,86 @@ export class RedisSSEBroker {
     return `${this.prefix}${channel}`;
   }
 
-  /** Emit a decoded payload to every local stream on a channel. */
-  private emitLocal(channel: string, data: unknown, event?: string): void {
-    const set = this.local.get(channel);
-    if (!set) return;
-    for (const stream of set) stream.publish(data, event);
+  /** The link of a channel, created on its first use. */
+  private linkOf(channel: string): ChannelLink {
+    const known = this.links.get(channel);
+    if (known) return known;
+    const streams = new Set<EventStream>();
+    const link: ChannelLink = {
+      streams,
+      listener: (raw) => {
+        try {
+          const { data, event } = JSON.parse(raw) as { data: unknown; event?: string };
+          for (const stream of streams) stream.publish(data, event);
+        } catch (error) {
+          logger.warning("Malformed SSE message ignored", { channel, error });
+        }
+      },
+      subscribed: false,
+      changing: Promise.resolve(),
+    };
+    this.links.set(channel, link);
+    return link;
+  }
+
+  /** Drop the link of a channel nobody uses, here or in Redis. */
+  private forgetUnused(channel: string, link: ChannelLink): void {
+    const unused = link.streams.size === 0 && !link.subscribed;
+    if (unused && this.links.get(channel) === link) this.links.delete(channel);
   }
 
   /**
-   * Register a subscriber stream, subscribing to the Redis channel on first use.
+   * Subscribe to Redis, or unsubscribe, if the subscribers of the channel ask for it.
+   *
+   * The changes of a channel happen one after the other and each looks at the current
+   * subscribers. Otherwise the `UNSUBSCRIBE` of the last one to leave could arrive after
+   * the `SUBSCRIBE` of the next, who would never receive anything.
+   *
+   * @param channel - The channel name.
+   * @param link - Its link.
+   */
+  private sync(channel: string, link: ChannelLink): Promise<void> {
+    const key = this.channelKey(channel);
+    const change = link.changing.then(async () => {
+      const wanted = link.streams.size > 0;
+      if (wanted && !link.subscribed) {
+        await this.subscriber.subscribe(key, link.listener);
+        link.subscribed = true;
+      } else if (!wanted && link.subscribed) {
+        link.subscribed = false;
+        await this.subscriber.unsubscribe(key);
+      }
+      this.forgetUnused(channel, link);
+    });
+    link.changing = change.catch(() => undefined);
+    return change;
+  }
+
+  /**
+   * Register a subscriber stream, subscribing to the Redis channel on first use. It
+   * leaves the channel by itself when it closes, which `sseResponse` does when the client
+   * disconnects.
    *
    * @param channel - The channel name.
    * @returns A fresh {@link EventStream} to serve to the client.
+   * @throws {Error} When Redis refuses the subscription; the next call tries again.
    */
   async register(channel: string): Promise<EventStream> {
     const stream = new EventStream(this.streamOptions);
-    let set = this.local.get(channel);
-    if (!set) {
-      set = new Set<EventStream>();
-      this.local.set(channel, set);
-      await this.subscriber.subscribe(this.channelKey(channel), (raw) => {
-        try {
-          const { data, event } = JSON.parse(raw) as { data: unknown; event?: string };
-          this.emitLocal(channel, data, event);
-        } catch {
-          // ignore malformed frames
-        }
-      });
+    const link = this.linkOf(channel);
+    link.streams.add(stream);
+    try {
+      await this.sync(channel, link);
+    } catch (error) {
+      link.streams.delete(stream);
+      this.forgetUnused(channel, link);
+      throw error;
     }
-    set.add(stream);
+    stream.onClose(() => {
+      this.unregister(channel, stream).catch((error: unknown) => {
+        logger.warning("Could not leave the Redis channel", { channel, error });
+      });
+    });
     return stream;
   }
 
@@ -92,19 +161,15 @@ export class RedisSSEBroker {
    * @param stream - The stream to remove.
    */
   async unregister(channel: string, stream: EventStream): Promise<void> {
-    const set = this.local.get(channel);
-    if (!set) return;
-    set.delete(stream);
+    const link = this.links.get(channel);
+    if (!link?.streams.delete(stream)) return;
     stream.close();
-    if (set.size === 0) {
-      this.local.delete(channel);
-      await this.subscriber.unsubscribe(this.channelKey(channel));
-    }
+    if (link.streams.size === 0) await this.sync(channel, link);
   }
 
   /** Local subscriber count on `channel` (this replica only). */
   localSubscribers(channel: string): number {
-    return this.local.get(channel)?.size ?? 0;
+    return this.links.get(channel)?.streams.size ?? 0;
   }
 
   /**

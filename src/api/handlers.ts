@@ -3,11 +3,12 @@
  *
  * Produces the canonical SDK envelope `{ detail, code, details }` for every
  * failure path: {@link AppException} subclasses, Zod validation errors (→ 422),
- * request bodies Express refuses to parse (→ 400/413/415), unmatched routes
- * (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog} localizes `detail`
- * from the request `Accept-Language` header, an {@link ErrorRenderer} reshapes the
- * body, and server errors are logged with the {@link HTTP_500_MARKER} flag for sink
- * routing.
+ * request bodies Express refuses to parse (→ 400/413/415), paths it cannot decode
+ * (→ 400), records a repository did not find (→ 404), cursors no page issued (→ 422),
+ * unmatched routes (→ 404) and uncaught errors (→ 500). A {@link MessageCatalog}
+ * localizes `detail` from the request `Accept-Language` header, an
+ * {@link ErrorRenderer} reshapes the body, and server errors are logged with the
+ * {@link HTTP_500_MARKER} flag for sink routing.
  */
 
 import { randomUUID } from "node:crypto";
@@ -24,7 +25,8 @@ import {
   runWithRequestContext,
 } from "@/core";
 import { AppException, type ExceptionDetails } from "@/exceptions/base";
-import { DEFAULT_LOCALE, type MessageCatalog } from "@/exceptions/i18n";
+import { NotFoundException, ValidationException } from "@/exceptions/http";
+import type { MessageCatalog } from "@/exceptions/i18n";
 import type { ErrorRequestHandler, Express, RequestHandler } from "express";
 import { ZodError } from "zod";
 
@@ -89,7 +91,10 @@ export interface ErrorHandlerOptions {
 export interface AppExceptionHandlerOptions extends ErrorHandlerOptions {
   /** Catalog used to localize `detail`; `null` keeps the literal message. */
   catalog?: MessageCatalog | null;
-  /** Locale used when `Accept-Language` is absent or unmatched. */
+  /**
+   * Locale used when `Accept-Language` is absent or unmatched. Defaults to the
+   * catalog's own.
+   */
   defaultLocale?: string;
   /** Level used for 5xx `AppException` records (4xx always logs at `info`). */
   serverErrorLevel?: LogLevel;
@@ -109,6 +114,22 @@ const REFUSED_BODY_CODES: Readonly<Record<number, string>> = {
 };
 
 /**
+ * What Express's body parsers call each reason to refuse a body. Errors of an API client
+ * may have a status and a `type` as well, and their message is not for our own client.
+ */
+const REFUSED_BODY_TYPES: ReadonlySet<unknown> = new Set([
+  "charset.unsupported",
+  "encoding.unsupported",
+  "entity.parse.failed",
+  "entity.too.large",
+  "entity.verify.failed",
+  "parameters.too.many",
+  "querystring.parse.rangeError",
+  "request.aborted",
+  "request.size.invalid",
+]);
+
+/**
  * The exception for a body `express.json()` and its siblings refused.
  *
  * They fail with an `http-errors` object rather than an {@link AppException}: a
@@ -121,7 +142,7 @@ const REFUSED_BODY_CODES: Readonly<Record<number, string>> = {
 function refusedBody(err: unknown): AppException | null {
   if (!(err instanceof Error)) return null;
   const { status, type } = err as Error & { status?: unknown; type?: unknown };
-  if (typeof status !== "number" || typeof type !== "string") return null;
+  if (typeof status !== "number" || !REFUSED_BODY_TYPES.has(type)) return null;
   const code = REFUSED_BODY_CODES[status];
   if (code === undefined) return null;
   return new AppException({
@@ -130,6 +151,49 @@ function refusedBody(err: unknown): AppException | null {
     statusCode: status,
     details: { type },
   });
+}
+
+/**
+ * The exception for a path parameter the router could not decode, as in `/users/%ZZ`.
+ *
+ * The router marks its own failure with a status; a `URIError` without one came from
+ * application code and stays a 500.
+ *
+ * @param err - What was thrown.
+ * @returns The exception, or `null` when `err` is anything else.
+ */
+function undecodablePath(err: unknown): AppException | null {
+  if (!(err instanceof URIError) || (err as { status?: unknown }).status !== 400) {
+    return null;
+  }
+  return new AppException({
+    message: "Malformed percent-encoding in the path",
+    code: "INVALID_PATH",
+    statusCode: 400,
+  });
+}
+
+/**
+ * The exception for what a `tempest-db-js` repository throws because of the request: a
+ * record that is not there, or a cursor no page issued.
+ *
+ * The answer carries nothing of the original message, which names the table and the key.
+ * The errors are told by name, because an application may hold a second copy of the
+ * package, with classes of its own.
+ *
+ * @param err - What was thrown.
+ * @returns The exception, or `null` when `err` is anything else.
+ */
+function repositoryRefusal(err: unknown): AppException | null {
+  if (!(err instanceof Error)) return null;
+  if (err.name === "RecordNotFound") return new NotFoundException();
+  if (err.name === "InvalidCursor") {
+    return new ValidationException({
+      message: "Invalid cursor",
+      details: { field: "cursor" },
+    });
+  }
+  return null;
 }
 
 /**
@@ -153,8 +217,11 @@ function validationException(error: ZodError): AppException {
  *
  * Zod errors are coerced into a 422 envelope (`code: "VALIDATION_ERROR"`) with
  * the field issues under `details.issues`, unless `mapValidationError` says
- * otherwise. Anything else is passed to `next`, and so is everything once the
- * response has started: its status is already on the wire.
+ * otherwise. `RecordNotFound` and `InvalidCursor` from a repository become a 404 and a
+ * 422. Anything else is passed to `next`, and so is everything once the
+ * response has started: its status is already on the wire. The exception is a body that
+ * could not be read to the end after the response was complete, which follows from the
+ * connection closing and is nobody's failure.
  *
  * @param options - Localization and logging options.
  * @returns An Express error middleware.
@@ -164,7 +231,7 @@ export function makeAppExceptionHandler(
 ): ErrorRequestHandler {
   const {
     catalog = null,
-    defaultLocale = DEFAULT_LOCALE,
+    defaultLocale,
     serverErrorLevel = "info",
     mapValidationError = validationException,
     logger = defaultLogger,
@@ -172,12 +239,14 @@ export function makeAppExceptionHandler(
   } = options;
 
   return (err, req, res, next) => {
+    const refused = refusedBody(err);
+    if (refused !== null && res.writableEnded) return;
     const exc =
       err instanceof AppException
         ? err
         : err instanceof ZodError
           ? mapValidationError(err)
-          : refusedBody(err);
+          : (refused ?? undecodablePath(err) ?? repositoryRefusal(err));
     if (exc === null || res.headersSent) {
       next(err);
       return;

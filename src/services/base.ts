@@ -9,15 +9,17 @@
  * domain rules); leave the rest.
  */
 
-import type {
+import {
   BaseRepository,
-  InferInsert,
-  InferModel,
-  ModelClass,
-  PaginationResult,
-  RepositoryPaginationFilter,
-  WhereInput,
+  type InferInsert,
+  type InferModel,
+  type ModelClass,
+  type PaginationResult,
+  type RepositoryPaginationFilter,
+  type WhereInput,
+  columnsOf,
 } from "@/db";
+import { ValidationException } from "@/exceptions";
 
 /** Maps a raw ORM row to the response shape (sync or async). */
 export type ResponseMapper<C extends ModelClass, Resp> = (
@@ -107,12 +109,33 @@ export class BaseService<C extends ModelClass, Resp> {
   /**
    * Fetch a page of records with the items mapped to responses.
    *
+   * `orderBy` usually comes from the query string, so a column that does not exist is
+   * refused here as a mistake of the client. The database would answer it with a failure of
+   * the server. A repository that overrides `paginate` may know other orderings, so there
+   * the value goes through as it came.
+   *
    * @param filter - Page, size, ordering and filters.
    * @returns The page envelope with mapped items.
+   * @throws {ValidationException} When `orderBy` is not a column of the model.
    */
   async paginate(
     filter: RepositoryPaginationFilter<InferModel<C>> = {},
   ): Promise<PaginationResult<Resp>> {
+    const { orderBy } = filter;
+    const model: C | undefined = Reflect.get(this.repository, "model");
+    const isStandard = this.repository.paginate === BaseRepository.prototype.paginate;
+    if (
+      orderBy !== undefined &&
+      isStandard &&
+      model &&
+      !Object.hasOwn(columnsOf(model), orderBy)
+    ) {
+      const message = `Cannot order by "${orderBy}"`;
+      throw new ValidationException({
+        message,
+        details: { issues: [{ code: "custom", path: ["orderBy"], message }] },
+      });
+    }
     const page = await this.repository.paginate(filter);
     return { ...page, items: await this.mapMany(page.items) };
   }

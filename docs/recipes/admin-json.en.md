@@ -80,14 +80,26 @@ const app = await createApp({
 |---|---|---|
 | `GET` | `/admin` | Brand + resource list |
 | `GET` | `/admin/:resource/_meta` | Fields + supported operations |
-| `GET` | `/admin/:resource` | Paginated list (`?page=&pageSize=` + filters) |
+| `GET` | `/admin/:resource` | Paginated list (`?page=&pageSize=` + filters); up to 1000 per page |
 | `GET` | `/admin/:resource/:id` | Detail (404 when absent) |
 | `POST` | `/admin/:resource` | Create (validates `createSchema`) |
-| `PATCH` | `/admin/:resource/:id` | Update (validates `updateSchema`) |
-| `DELETE` | `/admin/:resource/:id` | Delete (204) |
+| `PATCH` | `/admin/:resource/:id` | Update (validates `updateSchema`; 404 when absent) |
+| `DELETE` | `/admin/:resource/:id` | Delete (204; 404 when absent) |
 
 A missing write op on the resource → **405**; unknown resource → **404**;
 invalid payload → **422**.
+
+`PATCH` and `DELETE` call the resource's `get` before the write: `update` and
+`remove` do not say whether the record was there, and a delete that deleted
+nothing must not answer that it worked.
+
+!!! info "What the database refuses is not a 500"
+    A record that clashes with another one (unique, foreign key) answers **409**,
+    and one that is wrong by itself (`NOT NULL`, `CHECK`, a text too long, a value of
+    another type) answers **422**. The `detail` carries the driver's reason, with the
+    constraint and the column when it names them, and never the SQL or its
+    parameters: those go to the server log. An id that is not a value of the key's
+    type, such as `abc` for a `uuid`, is a **404**.
 
 ## Recap
 

@@ -10,23 +10,38 @@ import type { OpenAPIRegistry } from "@/api/openapi";
 import type { ActivationService } from "@/auth/activation";
 import type { MfaService } from "@/auth/mfa";
 import { getAuth, makeJwtAuthMiddleware } from "@/auth/middleware";
-import type { PasswordResetService } from "@/auth/passwordReset";
+import type { IssuedPasswordReset, PasswordResetService } from "@/auth/passwordReset";
 import {
   activationSchema,
   authResponseSchema,
   loginSchema,
   mfaChallengeSchema,
   mfaCodeSchema,
+  mfaEnrollSchema,
   passwordResetConfirmSchema,
   passwordResetRequestSchema,
   refreshSchema,
+  signupResponseSchema,
   signupSchema,
   userPublicSchema,
 } from "@/auth/schemas";
 import type { UserAuthService } from "@/auth/service";
+import { JSONLogger } from "@/core";
 import { UnauthorizedException } from "@/exceptions/http";
 import type { JWTUtils } from "@/utils/jwt";
 import { type Router, Router as createRouter } from "express";
+
+const logger = new JSONLogger("tempest_express_sdk.auth.router");
+
+/** A password reset waiting to be sent to the account's owner. */
+export interface PasswordResetRequested extends IssuedPasswordReset {
+  /**
+   * The email the reset was asked for, lowercased. It is what the client typed: when
+   * the store compares emails loosely (a collation that ignores accents, say), send to
+   * the address stored for `userId` instead, or the link reaches a lookalike.
+   */
+  email: string;
+}
 
 /** Options for {@link makeAuthRouter}. */
 export interface AuthRouterOptions {
@@ -40,11 +55,30 @@ export interface AuthRouterOptions {
   registry?: OpenAPIRegistry;
   /** Mount `POST /auth/activate` when provided. */
   activation?: ActivationService;
-  /** Mount `POST /auth/password-reset/{request,confirm}` when provided. */
+  /**
+   * Mount `POST /auth/password-reset/{request,confirm}` when provided. Requires
+   * {@link AuthRouterOptions.onPasswordResetRequested}.
+   */
   passwordReset?: PasswordResetService;
+  /**
+   * Send the reset link to the account's owner.
+   *
+   * Runs after the client got its answer, so neither the lookup nor the time an email
+   * takes tells it whether the account exists. A failure is logged and the client is
+   * not told; queue the message if it has to survive a restart.
+   */
+  onPasswordResetRequested?: (request: PasswordResetRequested) => void | Promise<void>;
+  /**
+   * Return the reset token in the response. Default `false`.
+   *
+   * For local development and tests only: it lets anyone who knows an email address
+   * take the account over.
+   */
+  exposePasswordResetToken?: boolean;
   /**
    * Mount guarded `POST /auth/mfa/{enroll,confirm,disable}` when provided. The
    * enrolling account label defaults to the `email` claim (falls back to `sub`).
+   * Give the same service to {@link UserAuthService}, or `login` will not ask for a code.
    */
   mfa?: MfaService;
 }
@@ -59,7 +93,7 @@ function registerPaths(registry: OpenAPIRegistry, prefix: string): void {
     path: `${prefix}/signup`,
     summary: "Register a new user",
     request: { body: json(signupSchema) },
-    responses: { 201: { description: "Created", ...json(authResponseSchema) } },
+    responses: { 201: { description: "Created", ...json(signupResponseSchema) } },
   });
   registry.registerPath({
     method: "post",
@@ -87,11 +121,23 @@ function registerPaths(registry: OpenAPIRegistry, prefix: string): void {
 /**
  * Build the auth router.
  *
+ * `POST /auth/mfa/challenge` is the one MFA route without a guard: it completes a login,
+ * and the short-lived `mfaToken` in its body is what authenticates it.
+ *
  * @param options - Service, JWT helper, prefix and optional OpenAPI registry.
  * @returns An Express router exposing the auth endpoints.
+ * @throws {Error} When password reset is mounted with no way to deliver its token.
  */
 export function makeAuthRouter(options: AuthRouterOptions): Router {
   const { service, jwt, prefix = "/auth", registry } = options;
+  const { onPasswordResetRequested: deliver, exposePasswordResetToken = false } = options;
+  if (options.passwordReset && !deliver && !exposePasswordResetToken) {
+    throw new Error(
+      "makeAuthRouter: `passwordReset` needs `onPasswordResetRequested` to send the " +
+        "token to the account's owner. For local development only, " +
+        "`exposePasswordResetToken: true` returns it in the response.",
+    );
+  }
   if (registry) registerPaths(registry, prefix);
 
   const router = createRouter();
@@ -129,12 +175,24 @@ export function makeAuthRouter(options: AuthRouterOptions): Router {
 
   if (options.passwordReset) {
     const reset = options.passwordReset;
-    // Always 202 — never reveal whether the email exists. `token` is returned
-    // only in dev-style setups where the caller emails it themselves.
+    const issueAndDeliver = async (email: string): Promise<string | null> => {
+      const issued = await reset.issue(email);
+      if (issued) await deliver?.({ ...issued, email: email.toLowerCase() });
+      return issued?.token ?? null;
+    };
     router.post(`${prefix}/password-reset/request`, async (req, res) => {
       const { email } = passwordResetRequestSchema.parse(req.body);
-      const token = await reset.request(email);
-      res.status(202).json({ requested: true, ...(token ? { token } : {}) });
+      if (exposePasswordResetToken) {
+        const token = await issueAndDeliver(email);
+        res.status(202).json({ requested: true, ...(token ? { token } : {}) });
+        return;
+      }
+      res.status(202).json({ requested: true });
+      issueAndDeliver(email).catch((error: unknown) => {
+        logger.error("Password reset not delivered", {
+          stack: error instanceof Error ? error.stack : String(error),
+        });
+      });
     });
     router.post(`${prefix}/password-reset/confirm`, async (req, res) => {
       const { token, password } = passwordResetConfirmSchema.parse(req.body);
@@ -145,7 +203,6 @@ export function makeAuthRouter(options: AuthRouterOptions): Router {
 
   if (options.mfa) {
     const mfa = options.mfa;
-    // Unguarded: completes the login challenge using the short-lived mfaToken.
     router.post(`${prefix}/mfa/challenge`, async (req, res) => {
       const { mfaToken, code } = mfaChallengeSchema.parse(req.body);
       res.json(await service.verifyMfaChallenge(mfaToken, code));
@@ -161,7 +218,8 @@ export function makeAuthRouter(options: AuthRouterOptions): Router {
       const claims = getAuth(req);
       const userId = requireUser(req);
       const label = typeof claims?.email === "string" ? claims.email : userId;
-      res.json(await mfa.enroll(userId, label));
+      const { code } = mfaEnrollSchema.parse(req.body ?? {});
+      res.json(await mfa.enroll(userId, label, code));
     });
     router.post(`${prefix}/mfa/confirm`, makeJwtAuthMiddleware(jwt), async (req, res) => {
       const { code } = mfaCodeSchema.parse(req.body);

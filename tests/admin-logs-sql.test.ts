@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   AdminModel,
   AdminSite,
+  type AdminSqlConsoleOptions,
   BaseModel,
   BaseRepository,
   BaseUserModel,
@@ -26,6 +27,7 @@ import {
   runServer,
   toLogEntry,
 } from "@/index";
+import type { TransactionOptions } from "tempest-db-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 class UserModel extends BaseUserModel {
@@ -178,6 +180,13 @@ describe("logs page", () => {
     expect(html).toContain("tempest-log-badge--error");
   });
 
+  it("carries the classes the narrow-screen layout is written for", async () => {
+    const html = await (await call("/admin/logs")).text();
+    for (const name of ["table", "ts", "logger", "msg"]) {
+      expect(html).toMatch(new RegExp(`class="[^"]*tempest-admin-logs__${name}"`));
+    }
+  });
+
   it("filters by source and by search term", async () => {
     const errors = await (await call("/admin/logs?source=error")).text();
     expect(errors).toContain("2 records.");
@@ -321,6 +330,74 @@ describe("SQL console", () => {
     expect(res.status).toBe(403);
   });
 
+  it("runs a read-only console inside a read-only transaction where there is one", async () => {
+    const opened: (TransactionOptions | undefined)[] = [];
+    const run = async (
+      dialectName: string,
+      sqlConsole: AdminSqlConsoleOptions,
+    ): Promise<string> => {
+      const engine = new Proxy(db.engine, {
+        get: (target, key) =>
+          key === "session"
+            ? () => {
+                const session = target.session();
+                Object.defineProperty(session, "dialectName", { value: dialectName });
+                session.transaction = async (fn, options) => {
+                  opened.push(options);
+                  return fn(session);
+                };
+                return session;
+              }
+            : Reflect.get(target, key),
+      });
+      const site = new AdminSite({ title: "Reads" });
+      const app = await createApp({
+        health: false,
+        configure: (a) => {
+          a.use(
+            makeAdminRouter(site, {
+              engine,
+              authBackend: new UserModelAuthBackend(UserModel, {
+                passwords: new PasswordUtils(4),
+              }),
+              secretKey: SECRET,
+              cookieSecure: false,
+              sqlConsole: { dialect: "sqlite", ...sqlConsole },
+            }),
+          );
+        },
+      });
+      const other = await runServer(app, { port: 0 });
+      try {
+        const { port } = other.address() as AddressInfo;
+        const response = await fetch(`http://127.0.0.1:${port}/admin/sql`, {
+          method: "POST",
+          headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            csrf_token: csrfFrom(await (await call("/admin/sql")).text()),
+            sql: "SELECT label FROM widget",
+          }).toString(),
+        });
+        expect(response.status).toBe(200);
+        return await response.text();
+      } finally {
+        other.close();
+      }
+    };
+
+    expect(await run("postgresql", {})).toContain("Alpha");
+    expect(opened.splice(0)).toEqual([{ readOnly: true }]);
+    await run("mysql", {});
+    expect(opened.splice(0)).toEqual([{ readOnly: true }]);
+
+    await run("sqlite", {});
+    await run("postgresql", {
+      policy: { capabilities: [SqlCapability.READ, SqlCapability.UPDATE] },
+    });
+    await run("postgresql", { run: (sql, session) => session.raw(sql).all() });
+    expect(opened).toEqual([]);
+  });
+
   it("stays off when not configured", async () => {
     const site = new AdminSite({ title: "No SQL" });
     site.register(new AdminModel({ model: WidgetModel }));
@@ -417,5 +494,155 @@ describe("SQL analysis and policy", () => {
         allowTables: ["orders"],
       }).allowed,
     ).toBe(false);
+  });
+
+  it("finds a write wherever it hides in a statement", async () => {
+    const parser = await loadSqlParser();
+    const cases: [string, SqlCapability, string?][] = [
+      [
+        "WITH d AS (UPDATE users SET a = 1 WHERE id = 1 RETURNING id) SELECT * FROM d",
+        SqlCapability.UPDATE,
+      ],
+      [
+        "WITH d AS (DELETE FROM users WHERE id = 1 RETURNING id) SELECT * FROM d",
+        SqlCapability.DELETE,
+      ],
+      [
+        "WITH d AS (INSERT INTO users(a) VALUES (1) RETURNING id) SELECT * FROM d",
+        SqlCapability.INSERT,
+      ],
+      [
+        "WITH a AS (SELECT 1), b AS (WITH c AS (DELETE FROM users WHERE id = 1 RETURNING 1) SELECT * FROM c) SELECT * FROM b",
+        SqlCapability.DELETE,
+      ],
+      ["SELECT 1; DELETE FROM users WHERE id = 1", SqlCapability.DELETE],
+      ["SELECT * INTO copied FROM users", SqlCapability.DDL],
+      ["COPY users TO '/tmp/x'", SqlCapability.ADMIN],
+      ["EXPLAIN ANALYZE DELETE FROM users", SqlCapability.ADMIN],
+      ["SELECT setval('s', 1)", SqlCapability.ADMIN],
+      ["SELECT * FROM pg_catalog.setval('s', 1)", SqlCapability.ADMIN],
+      [`SELECT 1 WHERE "pg_terminate_backend"(1)`, SqlCapability.ADMIN],
+      [
+        "SELECT query_to_xml('SELECT * FROM users', true, false, '')",
+        SqlCapability.ADMIN,
+      ],
+      ["SELECT * FROM users INTO OUTFILE '/tmp/x'", SqlCapability.ADMIN, "mysql"],
+      ["SELECT load_extension('x')", SqlCapability.ADMIN, "sqlite"],
+      [
+        "INSERT INTO a(id) VALUES (1) ON CONFLICT (id) DO UPDATE SET x = 1",
+        SqlCapability.UPDATE,
+      ],
+      [
+        "INSERT INTO a(id) VALUES (1) ON DUPLICATE KEY UPDATE x = 1",
+        SqlCapability.UPDATE,
+        "mysql",
+      ],
+      ["INSERT OR REPLACE INTO a VALUES (1)", SqlCapability.UPDATE, "sqlite"],
+      ["REPLACE INTO a VALUES (1)", SqlCapability.UPDATE, "mysql"],
+    ];
+    for (const [sql, needed, dialect] of cases) {
+      const analysis = analyzeSql(sql, dialect ?? "postgresql", parser);
+      expect(analysis.capabilities, sql).toContain(needed);
+      expect(checkSqlPolicy(analysis, {}).allowed, sql).toBe(false);
+      expect(analysis.unscopedWrite, sql).toBe(false);
+    }
+  });
+
+  it("still reads what only looks like a write", async () => {
+    const parser = await loadSqlParser();
+    for (const [sql, dialect] of [
+      ["SELECT replace(a, 'x', 'y') FROM t ORDER BY a DESC", "postgresql"],
+      ["SELECT 'DELETE FROM users' AS text", "postgresql"],
+      ['SELECT "update", "delete" FROM t', "postgresql"],
+      ["SELECT a FROM t UNION SELECT b FROM u", "postgresql"],
+      ["SELECT INSERT('abc', 1, 1, 'x'), REPLACE('a', 'b', 'c')", "mysql"],
+      ["SELECT id INTO @v FROM users", "mysql"],
+    ] as const) {
+      expect(analyzeSql(sql, dialect, parser).capabilities, sql).toEqual([
+        SqlCapability.READ,
+      ]);
+    }
+  });
+
+  it("takes a WHERE that names no column for no WHERE at all", async () => {
+    const parser = await loadSqlParser();
+    const constant = [
+      "true",
+      "1",
+      "1 = 1",
+      "'a' = 'a'",
+      "NOT false",
+      "NULL IS NULL",
+      "now() > '2020-01-01'",
+      "EXISTS (SELECT 1)",
+      "EXISTS (SELECT * FROM orders)",
+      "(SELECT count(*) FROM orders) > 0",
+    ];
+    const scoped = [
+      "id = 1",
+      "users.id = 1",
+      "active",
+      "id IS NOT NULL",
+      "lower(name) = 'x'",
+      "id IN (1, 2)",
+      "EXISTS (SELECT 1 FROM orders WHERE orders.user_id = users.id)",
+    ];
+    for (const dialect of ["postgresql", "sqlite", "mysql"]) {
+      for (const write of ["DELETE FROM users", "UPDATE users SET a = 1"]) {
+        for (const where of constant) {
+          const { unscopedWrite } = analyzeSql(
+            `${write} WHERE ${where}`,
+            dialect,
+            parser,
+          );
+          expect(unscopedWrite, `${dialect}: ${write} WHERE ${where}`).toBe(true);
+        }
+        for (const where of scoped) {
+          const { unscopedWrite } = analyzeSql(
+            `${write} WHERE ${where}`,
+            dialect,
+            parser,
+          );
+          expect(unscopedWrite, `${dialect}: ${write} WHERE ${where}`).toBe(false);
+        }
+      }
+    }
+    for (const [dialect, unscoped] of [
+      ["postgresql", false],
+      ["sqlite", false],
+      ["mysql", true],
+    ] as const) {
+      const sql = `DELETE FROM users WHERE "id" = 1`;
+      expect(analyzeSql(sql, dialect, parser).unscopedWrite, dialect).toBe(unscoped);
+    }
+  });
+
+  it("refuses an unscoped write inside a CTE", async () => {
+    const parser = await loadSqlParser();
+    const verdict = checkSqlPolicy(
+      analyzeSql(
+        "WITH d AS (UPDATE users SET a = 1 RETURNING id) SELECT * FROM d",
+        "postgresql",
+        parser,
+      ),
+      { capabilities: [SqlCapability.READ, SqlCapability.UPDATE] },
+    );
+    expect(verdict).toMatchObject({ allowed: false });
+    expect(verdict.reason).toContain("WHERE");
+  });
+
+  it("applies the table rules to a SELECT … INTO target and to unreadable text", async () => {
+    const parser = await loadSqlParser();
+    const all = Object.values(SqlCapability);
+    const into = analyzeSql("SELECT * INTO secrets FROM orders", "postgresql", parser);
+    expect(into.tables).toContain("secrets");
+    expect(
+      checkSqlPolicy(into, { capabilities: all, denyTables: ["secrets"] }).allowed,
+    ).toBe(false);
+    const copy = analyzeSql("COPY secrets TO '/tmp/x'", "postgresql", parser);
+    expect(checkSqlPolicy(copy, { capabilities: all }).allowed).toBe(true);
+    expect(
+      checkSqlPolicy(copy, { capabilities: all, denyTables: ["secrets"] }),
+    ).toMatchObject({ allowed: false });
   });
 });

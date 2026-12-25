@@ -69,6 +69,7 @@ export {
   type OIDCProviderOptions,
   generateOAuthState,
 } from "@/api/oauth";
+export { captureRawBody, getRawBody } from "@/api/rawBody";
 export {
   type WebhookSignatureOptions,
   WebhookSignatureVerifier,
@@ -82,5 +83,8 @@ export {
   type LogSource,
   type LogsRouterOptions,
   makeLogsRouter,
+  type LogWindow,
+  type LogWindowResult,
   readLogEntries,
+  readNewestLogEntries,
 } from "@/api/logs";

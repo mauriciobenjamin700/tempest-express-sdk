@@ -55,10 +55,24 @@ export function toLogEntry(raw: Record<string, unknown>): AdminLogEntry {
 }
 
 /**
- * Filter entries by a free-text term.
+ * Tell whether an entry matches a free-text term.
  *
  * Matches the message, the logger and the stack, because an operator hunting a
  * 500 usually has a fragment of the traceback, not of the message.
+ *
+ * @param entry - The entry.
+ * @param term - The search term; empty matches everything.
+ * @returns Whether it matches.
+ */
+export function matchesLogTerm(entry: AdminLogEntry, term: string): boolean {
+  const needle = term.trim().toLowerCase();
+  return `${entry.message} ${entry.logger} ${entry.stack ?? ""}`
+    .toLowerCase()
+    .includes(needle);
+}
+
+/**
+ * Filter entries by a free-text term; see {@link matchesLogTerm}.
  *
  * @param entries - The entries to filter.
  * @param term - The search term; empty returns everything.
@@ -68,13 +82,7 @@ export function filterLogEntries(
   entries: AdminLogEntry[],
   term: string,
 ): AdminLogEntry[] {
-  const needle = term.trim().toLowerCase();
-  if (needle === "") return entries;
-  return entries.filter((entry) =>
-    `${entry.message} ${entry.logger} ${entry.stack ?? ""}`
-      .toLowerCase()
-      .includes(needle),
-  );
+  return entries.filter((entry) => matchesLogTerm(entry, term));
 }
 
 /**

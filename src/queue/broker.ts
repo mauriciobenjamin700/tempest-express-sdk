@@ -2,118 +2,109 @@
  * Message broker, mirroring `queue.manager.AsyncBrokerManager`.
  *
  * A narrow async pub/sub surface ({@link BrokerManager}) with two backends: an
- * in-process {@link MemoryBroker} (dev/tests) and a {@link RabbitBroker} over the
- * optional `amqplib` peer (lazily imported). Messages are JSON-serialized.
+ * in-process {@link MemoryBroker} (dev/tests) and a `RabbitBroker` over the optional
+ * `amqplib` peer (lazily imported). Messages are JSON-serialized.
  */
+
+import { JSONLogger } from "@/core";
+import { HandlerRuns } from "@/queue/runs";
 
 /** A handler invoked for each delivered message. */
 export type MessageHandler = (message: unknown) => Promise<void> | void;
 
 /** Narrow async pub/sub surface every backend implements. */
 export interface BrokerManager {
-  /** Publish a message to a named queue. */
+  /**
+   * Publish a message to a named queue.
+   *
+   * Resolves when the broker has the message, and rejects when it could not take it.
+   * What the handlers do with it never reaches the publisher.
+   */
   publish(queue: string, message: unknown): Promise<void>;
-  /** Subscribe to a queue; resolves to an unsubscribe function. */
+  /**
+   * Subscribe to a queue; resolves to an unsubscribe function.
+   *
+   * The subscribers of a queue share its messages: each one goes to a single subscriber,
+   * in turns. To give every subscriber all the messages, use a queue for each.
+   *
+   * A message whose handler throws or rejects is logged and dropped. Unsubscribing
+   * stops new messages at once and resolves when the running handlers finish; called
+   * from inside one of them, it does not wait.
+   */
   subscribe(queue: string, handler: MessageHandler): Promise<() => Promise<void>>;
-  /** Close the broker and release resources. */
+  /** Wait for the running handlers, then close the broker and release resources. */
   close(): Promise<void>;
+}
+
+const logger = new JSONLogger("tempest_express_sdk.queue");
+
+/**
+ * Write a message the way it travels.
+ *
+ * @param message - Any JSON-serializable value; `undefined` travels as `null`.
+ * @returns The JSON text.
+ */
+export function encodeMessage(message: unknown): string {
+  return JSON.stringify(message) ?? "null";
+}
+
+/** One handler of a {@link MemoryBroker} and what it is running. */
+interface MemorySubscription {
+  readonly handler: MessageHandler;
+  readonly runs: HandlerRuns;
 }
 
 /** In-process {@link BrokerManager} backed by handler sets. */
 export class MemoryBroker implements BrokerManager {
-  private readonly handlers = new Map<string, Set<MessageHandler>>();
-
-  async publish(queue: string, message: unknown): Promise<void> {
-    const set = this.handlers.get(queue);
-    if (!set) return;
-    // Clone the payload so handlers cannot mutate a shared reference.
-    const payload = JSON.parse(JSON.stringify(message)) as unknown;
-    for (const handler of [...set]) await handler(payload);
-  }
-
-  async subscribe(queue: string, handler: MessageHandler): Promise<() => Promise<void>> {
-    const set = this.handlers.get(queue) ?? new Set<MessageHandler>();
-    set.add(handler);
-    this.handlers.set(queue, set);
-    return async () => {
-      set.delete(handler);
-      if (set.size === 0) this.handlers.delete(queue);
-    };
-  }
-
-  async close(): Promise<void> {
-    this.handlers.clear();
-  }
-}
-
-/** Options for {@link RabbitBroker}. */
-export interface RabbitBrokerOptions {
-  /** AMQP connection URL, e.g. `amqp://localhost`. */
-  url: string;
-  /** Whether queues are declared durable. Default `true`. */
-  durable?: boolean;
-}
-
-type AmqpModule = typeof import("amqplib");
-type AmqpConnection = Awaited<ReturnType<AmqpModule["connect"]>>;
-type AmqpChannel = Awaited<ReturnType<AmqpConnection["createChannel"]>>;
-
-/** RabbitMQ-backed {@link BrokerManager} over the optional `amqplib` peer. */
-export class RabbitBroker implements BrokerManager {
-  private connection: AmqpConnection | null = null;
-  private channel: AmqpChannel | null = null;
-  private readonly durable: boolean;
+  private readonly subscriptions = new Map<string, Set<MemorySubscription>>();
 
   /**
-   * @param options - Connection URL and queue durability.
+   * Hand a message to the subscriber whose turn it is, and wait for its handler. The
+   * handler gets a copy, so it cannot change the object of the publisher.
    */
-  constructor(private readonly options: RabbitBrokerOptions) {
-    this.durable = options.durable ?? true;
-  }
-
-  /** Lazily connect and open a channel. */
-  private async ready(): Promise<AmqpChannel> {
-    if (this.channel) return this.channel;
-    let amqp: AmqpModule;
-    try {
-      amqp = await import("amqplib");
-    } catch (cause) {
-      throw new Error(
-        "RabbitBroker requires the 'amqplib' peer dependency. Install with `npm i amqplib`.",
-        { cause },
-      );
-    }
-    this.connection = await amqp.connect(this.options.url);
-    this.channel = await this.connection.createChannel();
-    return this.channel;
-  }
-
   async publish(queue: string, message: unknown): Promise<void> {
-    const channel = await this.ready();
-    await channel.assertQueue(queue, { durable: this.durable });
-    channel.sendToQueue(queue, Buffer.from(JSON.stringify(message)), {
-      persistent: this.durable,
-    });
+    const content = encodeMessage(message);
+    const subscription = this.nextOf(queue);
+    if (!subscription) return;
+    try {
+      await subscription.runs.run(async () =>
+        subscription.handler(JSON.parse(content) as unknown),
+      );
+    } catch (error) {
+      logger.error("Message handler failed; message dropped", { queue, error });
+    }
+  }
+
+  /** Take the first subscriber of a queue, and send it to the end of the line. */
+  private nextOf(queue: string): MemorySubscription | undefined {
+    const set = this.subscriptions.get(queue);
+    const next = set?.values().next().value;
+    if (set && next) {
+      set.delete(next);
+      set.add(next);
+    }
+    return next;
   }
 
   async subscribe(queue: string, handler: MessageHandler): Promise<() => Promise<void>> {
-    const channel = await this.ready();
-    await channel.assertQueue(queue, { durable: this.durable });
-    const { consumerTag } = await channel.consume(queue, (msg) => {
-      if (!msg) return;
-      void Promise.resolve(handler(JSON.parse(msg.content.toString()) as unknown))
-        .then(() => channel.ack(msg))
-        .catch(() => channel.nack(msg, false, false));
-    });
+    const set = this.subscriptions.get(queue) ?? new Set<MemorySubscription>();
+    const subscription: MemorySubscription = { handler, runs: new HandlerRuns() };
+    set.add(subscription);
+    this.subscriptions.set(queue, set);
     return async () => {
-      await channel.cancel(consumerTag);
+      set.delete(subscription);
+      if (set.size === 0 && this.subscriptions.get(queue) === set) {
+        this.subscriptions.delete(queue);
+      }
+      if (!subscription.runs.includesCaller()) await subscription.runs.settled();
     };
   }
 
   async close(): Promise<void> {
-    await this.channel?.close();
-    await this.connection?.close();
-    this.channel = null;
-    this.connection = null;
+    const ended = [...this.subscriptions.values()].flatMap((set) => [...set]);
+    for (const set of this.subscriptions.values()) set.clear();
+    this.subscriptions.clear();
+    if (ended.some(({ runs }) => runs.includesCaller())) return;
+    await Promise.all(ended.map(({ runs }) => runs.settled()));
   }
 }

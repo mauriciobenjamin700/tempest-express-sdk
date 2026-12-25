@@ -4,10 +4,12 @@
  *
  * Complements the system `/metrics` router (`MetricsUtils.toPrometheus`, which
  * reports process/host gauges) with **per-request** instrumentation: a request
- * counter labelled by method/path/status and a latency histogram. Everything is
- * in-process and dependency-free; expose it with {@link HttpMetrics.render}.
+ * counter labelled by method/status and a latency histogram labelled by
+ * method/route. Everything is in-process and dependency-free; expose it with
+ * {@link HttpMetrics.render}.
  */
 
+import { trackRoute } from "@/api/middlewares/routePattern";
 import type { RequestHandler } from "express";
 
 /** Default histogram buckets in seconds (Prometheus client defaults). */
@@ -27,9 +29,9 @@ interface HistogramState {
  */
 export class HttpMetrics {
   private readonly buckets: number[];
-  /** `method|status` → count. */
+  /** Rendered labels (`method`, `status`) → count. */
   private readonly requestTotals = new Map<string, number>();
-  /** `method|route` → histogram. */
+  /** Rendered labels (`method`, `route`) → histogram. */
   private readonly durations = new Map<string, HistogramState>();
 
   constructor(options: { buckets?: number[] } = {}) {
@@ -40,19 +42,19 @@ export class HttpMetrics {
    * Record one completed request.
    *
    * @param method - HTTP method.
-   * @param route - The route pattern (or path) — keep cardinality bounded.
+   * @param route - The route pattern — a concrete path would add a series per id.
    * @param status - Response status code.
    * @param durationSeconds - Wall-clock request duration in seconds.
    */
   observe(method: string, route: string, status: number, durationSeconds: number): void {
-    const totalKey = `${method}|${status}`;
-    this.requestTotals.set(totalKey, (this.requestTotals.get(totalKey) ?? 0) + 1);
+    const totalLabels = `method="${esc(method)}",status="${status}"`;
+    this.requestTotals.set(totalLabels, (this.requestTotals.get(totalLabels) ?? 0) + 1);
 
-    const durKey = `${method}|${route}`;
-    let hist = this.durations.get(durKey);
+    const labels = `method="${esc(method)}",route="${esc(route)}"`;
+    let hist = this.durations.get(labels);
     if (!hist) {
       hist = { bucketCounts: new Array(this.buckets.length).fill(0), sum: 0, count: 0 };
-      this.durations.set(durKey, hist);
+      this.durations.set(labels, hist);
     }
     hist.sum += durationSeconds;
     hist.count += 1;
@@ -69,18 +71,13 @@ export class HttpMetrics {
     const lines: string[] = [];
     lines.push("# HELP http_requests_total Total HTTP requests.");
     lines.push("# TYPE http_requests_total counter");
-    for (const [key, value] of this.requestTotals) {
-      const [method = "", status = ""] = key.split("|");
-      lines.push(
-        `http_requests_total{method="${esc(method)}",status="${esc(status)}"} ${value}`,
-      );
+    for (const [labels, value] of this.requestTotals) {
+      lines.push(`http_requests_total{${labels}} ${value}`);
     }
 
     lines.push("# HELP http_request_duration_seconds HTTP request latency.");
     lines.push("# TYPE http_request_duration_seconds histogram");
-    for (const [key, hist] of this.durations) {
-      const [method = "", route = ""] = key.split("|");
-      const labels = `method="${esc(method)}",route="${esc(route)}"`;
+    for (const [labels, hist] of this.durations) {
       // `bucketCounts[i]` is already the cumulative count of observations
       // <= buckets[i], which is exactly the `le` semantics Prometheus wants.
       for (let i = 0; i < this.buckets.length; i += 1) {
@@ -100,6 +97,10 @@ export class HttpMetrics {
   /**
    * Build the middleware that records each request into this collector.
    *
+   * Mount it on the application, before the routers. The `route` label is the full
+   * pattern (`/users/:id`), the mount point for a request a middleware answered
+   * (`/static`), and `(unmatched)` for everything nobody did.
+   *
    * @param options - Optional exempt paths (e.g. the metrics route itself).
    * @returns An Express middleware.
    */
@@ -111,11 +112,10 @@ export class HttpMetrics {
         return;
       }
       const start = process.hrtime.bigint();
+      const route = trackRoute(req);
       res.on("finish", () => {
         const durationSeconds = Number(process.hrtime.bigint() - start) / 1e9;
-        // `req.route?.path` is the low-cardinality pattern; fall back to path.
-        const route = (req.route as { path?: string } | undefined)?.path ?? req.path;
-        this.observe(req.method, route, res.statusCode, durationSeconds);
+        this.observe(req.method, route.pattern(), res.statusCode, durationSeconds);
       });
       next();
     };

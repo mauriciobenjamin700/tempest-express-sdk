@@ -240,6 +240,22 @@ describe("a body Express refuses to parse", () => {
     });
     expect((await fetch(`${base}/upstream`)).status).toBe(500);
   });
+
+  it("does not repeat to the client what another API answered", async () => {
+    const base = await start({
+      configure: (app) => {
+        app.get("/upstream", () => {
+          throw Object.assign(new Error("account acct_42 is over its quota"), {
+            status: 413,
+            type: "request_too_large",
+          });
+        });
+      },
+    });
+    const response = await fetch(`${base}/upstream`);
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("acct_42");
+  });
 });
 
 describe("an error after the response started", () => {

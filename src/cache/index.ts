@@ -1,6 +1,7 @@
 /** Cache primitives: managers (memory/redis) + read-through memoization. */
 
 export {
+  type CacheHit,
   type CacheManager,
   MemoryCacheManager,
   type RedisLike,

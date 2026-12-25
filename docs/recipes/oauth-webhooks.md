@@ -58,6 +58,12 @@ app.get("/auth/google/callback", async (req, res) => {
     });
     ```
 
+!!! info "Quando o provedor recusa"
+    `exchangeCode` e `fetchUser` lançam `OAuthError` (**502** no envelope) em qualquer
+    resposta que não sirva para logar alguém: status de erro, corpo que não é JSON, um
+    `error` dentro de um 200 (é assim que o GitHub recusa um `code` já usado) ou um
+    perfil sem id. O motivo do provedor vai em `details`.
+
 !!! warning "Sempre valide o `state`"
     Gere com `generateOAuthState()`, guarde antes do redirect e compare no
     callback. Divergência = redirect forjado → rejeite com 400.
@@ -70,28 +76,46 @@ Provedores assinam o corpo com `hmac(secret, body)` e mandam o digest num header
 `WebhookSignatureVerifier` confere em tempo constante.
 
 ```ts
-import { WebhookSignatureVerifier } from "tempest-express-sdk";
-import express from "express";
+import { WebhookSignatureVerifier, createApp } from "tempest-express-sdk";
 
-const verifier = new WebhookSignatureVerifier(process.env.WEBHOOK_SECRET ?? "", {
+const verifier = new WebhookSignatureVerifier(process.env.WEBHOOK_SECRET!, {
   algorithm: "sha256",
   headerName: "X-Signature",
   encoding: "hex",
   // prefix: "sha256=", // se o provedor prefixa o digest
 });
 
-// o corpo CRU (Buffer) é necessário — monte express.raw ANTES do verifier
-app.post(
-  "/webhooks/stripe",
-  express.raw({ type: () => true }),
-  verifier.middleware(),
-  (req, res) => {
-    const event = JSON.parse(req.body.toString()); // req.body é o Buffer cru
-    // ... processe o evento verificado
-    res.json({ received: true });
+const app = await createApp({
+  configure: (app) => {
+    app.post("/webhooks/pagamentos", verifier.middleware(), (req, res) => {
+      const event = req.body; // JSON já parseado, assinatura já conferida
+      // ... processe o evento verificado
+      res.json({ received: true });
+    });
   },
-);
+});
 ```
+
+A assinatura cobre os **bytes** que o provedor enviou, não o objeto que o parser montou:
+reserializar `{"total": 10.0}` dá `{"total":10}`, e o digest muda. O `createApp` guarda os
+bytes ao lado do `req.body`, e o middleware confere por eles. Precisa deles num handler
+seu? `getRawBody(req)` devolve o `Buffer`.
+
+Assinatura ausente ou errada → **401**. Um segredo vazio (a variável de ambiente que
+ninguém definiu) lança no construtor, porque qualquer um consegue assinar com ele.
+
+!!! warning "Num app Express que o `createApp` não montou"
+    Um `express.json()` global consome o corpo e joga os bytes fora; o middleware então
+    responde **500** e o log diz o motivo. Guarde os bytes no parser:
+
+    ```ts
+    import { captureRawBody } from "tempest-express-sdk";
+
+    app.use(express.json({ verify: captureRawBody }));
+    ```
+
+    Sem nenhum parser antes, o middleware lê o corpo sozinho (até 100 kB) e o `req.body`
+    chega como `Buffer`.
 
 Sem o middleware, você pode verificar manualmente: `verifier.verify(bodyBuffer,
 signature)` (ou `verifier.expected(body)` para computar o digest esperado).
@@ -122,5 +146,5 @@ app.use(makeToolSpecRouter(async () => ({ name: "billing", uptime: process.uptim
 
 - `GoogleOAuthClient` / `GitHubOAuthClient` / `OIDCProvider` — a dança OAuth2;
   você decide sessão e persistência. Valide sempre o `state`.
-- `WebhookSignatureVerifier` — HMAC em tempo constante sobre o corpo cru.
+- `WebhookSignatureVerifier` — HMAC em tempo constante sobre os bytes recebidos.
 - `makeToolSpecRouter` — manifesto no prefixo raiz. ✅
