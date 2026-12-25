@@ -1725,6 +1725,9 @@ o código de negócio.</p>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">});</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="c1">// depois: await stop();</span>
 </code></pre></div>
+<p>As mensagens chegam uma por vez, em ordem. Se o seu handler lançar, o erro vai para o log
+com o id da mensagem e a próxima segue; aquela não é entregue de novo. Uma falha no polling
+é registrada e tentada outra vez.</p>
 <h2 id="sms-twilio">SMS (Twilio)<a class="headerlink" href="#sms-twilio" title="Permanent link">&para;</a></h2>
 <p>Cliente REST do Twilio. Enviar não tem dependência; receber é por webhook (SMS
 não tem assinatura persistente, então <code>onMessage</code> não existe neste provider).</p>
@@ -1738,6 +1741,12 @@ não tem assinatura persistente, então <code>onMessage</code> não existe neste
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="k">await</span><span class="w"> </span><span class="nx">sms</span><span class="p">.</span><span class="nx">sendText</span><span class="p">(</span><span class="s2">&quot;+15551112222&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Seu código é 1234&quot;</span><span class="p">);</span>
 </code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">Um envio, uma tentativa</p>
+<p>Twilio e Telegram não têm chave de idempotência. Depois de um 502 ou de uma conexão
+que caiu, não dá para saber se a mensagem saiu, então o provider não repete: ele lança,
+e quem chama decide se vale o risco de mandar duas vezes.</p>
+</div>
 <h3 id="webhook-de-entrada-validado">Webhook de entrada (validado)<a class="headerlink" href="#webhook-de-entrada-validado" title="Permanent link">&para;</a></h3>
 <p>O <code>makeTwilioWebhookRouter</code> valida a assinatura <code>X-Twilio-Signature</code> (HMAC-SHA1)
 e entrega um <code>InboundMessage</code> tipado.</p>
@@ -1757,7 +1766,9 @@ e entrega um <code>InboundMessage</code> tipado.</p>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">  </span><span class="p">},</span>
 <a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="p">});</span>
 </code></pre></div>
-<p>Assinatura inválida → <strong>401</strong>. Responde <code>&lt;Response&gt;&lt;/Response&gt;</code> (TwiML vazio).</p>
+<p>Assinatura inválida → <strong>401</strong>. Responde <code>&lt;Response&gt;&lt;/Response&gt;</code> (TwiML vazio). Um
+<code>authToken</code> vazio (a variável de ambiente que ninguém definiu) lança no boot, em vez de
+abrir o endpoint; em desenvolvimento, para aceitar sem assinatura, não passe a opção.</p>
 <h2 id="email-como-canal">Email como canal<a class="headerlink" href="#email-como-canal" title="Permanent link">&para;</a></h2>
 <p><code>EmailProvider</code> também implementa <code>MessagingProvider</code> (sobre <code>EmailUtils</code>), então
 notificação por email usa a mesma interface.</p>
@@ -1794,6 +1805,9 @@ concorrência limitada e resultado por destinatário (uma falha não aborta o lo
 <a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="k">await</span><span class="w"> </span><span class="nx">hub</span><span class="p">.</span><span class="nx">send</span><span class="p">(</span><span class="s2">&quot;sms&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;+15551112222&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Código 1234&quot;</span><span class="p">);</span>
 <a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="k">await</span><span class="w"> </span><span class="nx">hub</span><span class="p">.</span><span class="nx">broadcast</span><span class="p">(</span><span class="s2">&quot;whatsapp&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">numeros</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Aviso&quot;</span><span class="p">);</span>
 </code></pre></div>
+<p>Com <code>{ idempotencyKey: "promo-42" }</code>, cada destinatário recebe a sua própria chave
+(<code>promo-42:5511...</code>). Repetir o broadcast depois de uma falha só envia para quem ainda não
+recebeu, nos canais que aceitam a chave (WhatsApp).</p>
 <div class="admonition note">
 <p class="admonition-title">Capacidades por canal</p>
 <p><code>sendText</code>/<code>sendMedia</code>/<code>status</code> existem em todos. <code>onMessage</code> existe onde há

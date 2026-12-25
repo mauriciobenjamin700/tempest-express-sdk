@@ -1720,7 +1720,7 @@ both <code>use()</code> calls before mounting the admin.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/admin/:resource</code></td>
-<td>Paginated list (<code>?page=&amp;pageSize=</code> + filters)</td>
+<td>Paginated list (<code>?page=&amp;pageSize=</code> + filters); up to 1000 per page</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -1735,17 +1735,29 @@ both <code>use()</code> calls before mounting the admin.</p>
 <tr>
 <td><code>PATCH</code></td>
 <td><code>/admin/:resource/:id</code></td>
-<td>Update (validates <code>updateSchema</code>)</td>
+<td>Update (validates <code>updateSchema</code>; 404 when absent)</td>
 </tr>
 <tr>
 <td><code>DELETE</code></td>
 <td><code>/admin/:resource/:id</code></td>
-<td>Delete (204)</td>
+<td>Delete (204; 404 when absent)</td>
 </tr>
 </tbody>
 </table>
 <p>A missing write op on the resource → <strong>405</strong>; unknown resource → <strong>404</strong>;
 invalid payload → <strong>422</strong>.</p>
+<p><code>PATCH</code> and <code>DELETE</code> call the resource's <code>get</code> before the write: <code>update</code> and
+<code>remove</code> do not say whether the record was there, and a delete that deleted
+nothing must not answer that it worked.</p>
+<div class="admonition info">
+<p class="admonition-title">What the database refuses is not a 500</p>
+<p>A record that clashes with another one (unique, foreign key) answers <strong>409</strong>,
+and one that is wrong by itself (<code>NOT NULL</code>, <code>CHECK</code>, a text too long, a value of
+another type) answers <strong>422</strong>. The <code>detail</code> carries the driver's reason, with the
+constraint and the column when it names them, and never the SQL or its
+parameters: those go to the server log. An id that is not a value of the key's
+type, such as <code>abc</code> for a <code>uuid</code>, is a <strong>404</strong>.</p>
+</div>
 <h2 id="recap">Recap<a class="headerlink" href="#recap" title="Permanent link">&para;</a></h2>
 <p>Register resources (callbacks over your services), mount a guarded router, and
 any frontend renders the admin from the <code>_meta</code> introspection.</p>

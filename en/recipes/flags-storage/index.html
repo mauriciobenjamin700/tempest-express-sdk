@@ -1692,6 +1692,18 @@ call sites.</p>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="nx">res</span><span class="p">.</span><span class="nx">setHeader</span><span class="p">(</span><span class="s2">&quot;Content-Disposition&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">buildContentDisposition</span><span class="p">(</span><span class="s2">&quot;report.pdf&quot;</span><span class="p">));</span>
 <a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="nx">res</span><span class="p">.</span><span class="nx">send</span><span class="p">(</span><span class="k">await</span><span class="w"> </span><span class="nx">storage</span><span class="p">.</span><span class="nx">read</span><span class="p">(</span><span class="s2">&quot;docs/report.pdf&quot;</span><span class="p">));</span>
 </code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">A key never leaves the root</p>
+<p><code>save</code>, <code>read</code> and <code>delete</code> refuse, with a <code>ValidationException</code> (<code>422</code>), a
+key that leaves <code>root</code>: <code>..</code>, a null byte or a symlink that points out of it. A
+key that starts with <code>/</code> starts at the root. If a folder in the root is a link to another disk, mount
+the disk there instead of linking to it.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title"><code>url()</code> comes encoded</p>
+<p><code>storage.url("docs/note #1.pdf")</code> returns <code>/docs/note%20%231.pdf</code>, in both
+backends. Pass the key as it is; encoding it first encodes it twice.</p>
+</div>
 <h3 id="s3-minio">S3 / MinIO<a class="headerlink" href="#s3-minio" title="Permanent link">&para;</a></h3>
 <p><code>S3UploadStorage</code> implements the same interface over the <code>minio</code> client (an
 optional peer — <code>npm i minio</code>), lazy-loaded on first use. Swap the backend

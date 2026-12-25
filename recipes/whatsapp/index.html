@@ -1674,6 +1674,8 @@ receiver de webhook pronto.</p>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="k">await</span><span class="w"> </span><span class="nx">wa</span><span class="p">.</span><span class="nx">checkNumber</span><span class="p">(</span><span class="s2">&quot;5511999999999&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// true/false</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="k">await</span><span class="w"> </span><span class="nx">wa</span><span class="p">.</span><span class="nx">status</span><span class="p">();</span><span class="w">                      </span><span class="c1">// &quot;connected&quot; | &quot;connecting&quot; | &quot;disconnected&quot;</span>
 </code></pre></div>
+<p><code>checkNumber</code> só devolve <code>false</code> quando o gateway diz que o número não existe. Com a chave
+errada ou a sessão fechada ele lança, para você não marcar clientes bons como inválidos.</p>
 <div class="admonition info">
 <p class="admonition-title">Peer opcional para tempo real</p>
 <p>O envio (REST) usa o <code>HTTPClient</code> embutido — sem dependência. Receber via
@@ -1689,6 +1691,22 @@ receiver de webhook pronto.</p>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1">// mais tarde:</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">await</span><span class="w"> </span><span class="nx">unsubscribe</span><span class="p">();</span>
 </code></pre></div>
+<p>O <code>onMessage</code> resolve quando a conexão abre, e rejeita se a primeira não abrir (gateway
+fora do ar, chave errada). Depois disso a assinatura se cuida sozinha até você chamar
+<code>unsubscribe()</code>:</p>
+<ul>
+<li>conexão perdida (um deploy do gateway, por exemplo) é refeita com esperas crescentes, de
+  <code>reconnectDelayMs</code> (1000) até 30 segundos, e o log avisa;</li>
+<li>conexão que morre sem fechar (a máquina caiu, a rede sumiu) é percebida por um ping a
+  cada <code>pingIntervalMs</code> (30000): sem resposta até o seguinte, ela é cortada e refeita;</li>
+<li>um handler que lança vai para o log, com o id da mensagem, e as próximas continuam
+  chegando.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Mensagem perdida não volta</p>
+<p>O que chega enquanto a conexão está fora não é reenviado. Quando nenhuma mensagem pode
+se perder, receba por webhook.</p>
+</div>
 <h2 id="receber-por-webhook">Receber por webhook<a class="headerlink" href="#receber-por-webhook" title="Permanent link">&para;</a></h2>
 <p>Se o <code>zap-api</code> estiver com <code>WEBHOOK_URL</code> apontando para o seu serviço, monte o
 receiver — ele valida o <code>x-api-key</code> e entrega um <code>InboundMessage</code> tipado.</p>
@@ -1708,7 +1726,9 @@ receiver — ele valida o <code>x-api-key</code> e entrega um <code>InboundMessa
 <a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">  </span><span class="p">},</span>
 <a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="p">});</span>
 </code></pre></div>
-<p>Chave errada → <strong>401</strong> no envelope padrão; payload inválido → <strong>422</strong>.</p>
+<p>Chave errada → <strong>401</strong> no envelope padrão; payload inválido → <strong>422</strong>. Uma <code>apiKey</code> vazia
+(a variável de ambiente que ninguém definiu) lança no boot, em vez de abrir o endpoint; em
+desenvolvimento, para aceitar sem chave, não passe a opção.</p>
 <h2 id="contrato-messagingprovider">Contrato <code>MessagingProvider</code><a class="headerlink" href="#contrato-messagingprovider" title="Permanent link">&para;</a></h2>
 <p><code>WhatsAppProvider</code> implementa <code>MessagingProvider</code> (<code>sendText</code>, <code>sendMedia</code>,
 <code>checkNumber</code>, <code>status</code>, <code>onMessage</code>). Programe contra a interface para trocar de

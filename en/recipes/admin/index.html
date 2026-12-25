@@ -2270,7 +2270,43 @@ column type — text / textarea (long strings) / number / checkbox /
 <code>datetime-local</code> / date / time / <code>select</code> for enums / JSON textarea — with
 required-field validation and per-field errors re-rendered in the form. A
 write the <strong>database</strong> refuses (unique, FK, <code>NOT NULL</code>) comes back the same
-way: <code>400</code> with the message at the top of the form, never <code>500</code>.</p>
+way: <code>400</code> with the message at the top of the form, never <code>500</code>. A refused
+delete, single or in bulk, comes back as a banner on the page. Deleting a row
+that is no longer there is a <code>404</code>, and a bulk action reports the rows it
+really changed.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">What the operator reads when the database refuses</p>
+<p>The driver's reason, in one line: <code>The database refused this order: duplicate
+key value violates unique constraint "order_reference_key" (reference)</code>. It
+names the constraint and the column when the driver does, and never the SQL or
+its parameters, on the forms, the banners, the inlines and the import report.
+The full error, statement included, goes to the server log as <code>Admin write
+refused</code>.</p>
+<p>An error your own code throws from a hook or a repository is shown with your
+words: <code>throw new ConflictException({ message: "Reference already in use" })</code>.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">What a save writes</p>
+<ul>
+<li><strong>Only what changed.</strong> A field that comes back the way it was rendered is
+  left out of the update. Saving an untouched form writes nothing, and a
+  control that cannot show the whole value — the seconds of a datetime, a
+  <code>NULL</code> boolean — does not round it.</li>
+<li><strong>Dates and times are in UTC</strong>, and the label says so:
+  <code>Starts At (UTC)</code>. A text with no time zone is read as UTC, wherever the
+  server runs.</li>
+<li><strong>A blank field is <code>NULL</code></strong> in a column that accepts it. In a <code>NOT NULL</code>
+  column with a default the database fills in (<code>now()</code>), the create form
+  leaves the column out; a default the form did show, once cleared, is
+  asked for again.</li>
+<li><strong>JSON and array</strong> columns are edited as JSON text, and <strong>binary</strong> ones as
+  base64. A JSON string keeps its quotes: <code>"text"</code>.</li>
+<li><strong>The primary key</strong>, whatever it is called, is typed in the create form when
+  the database does not number it, and is not a field when editing. With an
+  <code>identityField</code> other than <code>id</code>, the value goes into the URL encoded, so a key
+  may hold <code>/</code>, <code>?</code> or <code>#</code>.</li>
+</ul>
 </div>
 <h2 id="4-second-factor-optional">4. Second factor (optional)<a class="headerlink" href="#4-second-factor-optional" title="Permanent link">&para;</a></h2>
 <p>A principal who enrolled TOTP goes through <code>/admin/mfa</code> after the password — the
@@ -2426,12 +2462,26 @@ set — same search, same filters, same ordering, same <code>listDisplay</code> 
 <p>The CSV follows RFC 4180 (doubled quotes, a field quoted when it carries a
 comma, quote or newline) and the JSON is an array of column→value objects.
 <code>Date</code> becomes ISO, <code>bigint</code> a decimal string, binary base64.</p>
+<div class="admonition info">
+<p class="admonition-title">A text that looks like a formula leaves with an apostrophe</p>
+<p>A spreadsheet runs a cell that starts with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>, so whoever
+can write a name into the table could run a formula on the machine of the
+operator who opens the file. In the CSV, a text that starts with one of those
+characters, a tab or a carriage return gets a <code>'</code> in front, which is how a
+spreadsheet marks a cell as text. Numeric columns are left alone, and the JSON
+has the value as stored. The admin's import removes the <code>'</code> again; a script of
+yours that reads the CSV has to do the same, or read the JSON.</p>
+</div>
 <div class="admonition danger">
 <p class="admonition-title">The cap is there for a reason</p>
 <p>An export is a full table scan streamed to a browser.
 <code>makeAdminRouter(site, { exportMaxRows: 5000 })</code> bounds how many rows leave
 (default <code>5000</code>) — it is what keeps a curious click on a large table from
 becoming an outage. Raise it deliberately.</p>
+<p>Rows are read and sent 500 at a time, so the process does not grow with the
+file. If the database goes away midway the download fails, instead of ending
+short and looking complete. On MySQL, sorting by a <code>real</code>, <code>enum</code> or <code>bigint</code>
+column reads everything at once, up to the cap.</p>
 </div>
 <h2 id="8-foreign-key-select">8. Foreign-key select<a class="headerlink" href="#8-foreign-key-select" title="Permanent link">&para;</a></h2>
 <p>A foreign-key column whose target model is <strong>registered on the same site</strong>
@@ -2449,9 +2499,12 @@ first <code>searchFields</code>; failing that from <code>name</code> / <code>tit
 <a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span><span class="ow">new</span><span class="w"> </span><span class="nx">AdminModel</span><span class="p">({</span><span class="w"> </span><span class="nx">model</span><span class="o">:</span><span class="w"> </span><span class="kt">OrderModel</span><span class="p">,</span><span class="w"> </span><span class="nx">listFilter</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;userId&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}),</span>
 <a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="p">);</span>
 </code></pre></div>
-<p>A foreign key to an <strong>unregistered</strong> table stays a text input — an empty
-dropdown would be worse than the raw field. Options are capped at 1000 rows;
-past that the target table wants a search box, not a list.</p>
+<p>A foreign key to an <strong>unregistered</strong> table, or to one the operator may not view
+(section 9), stays a text input — an empty dropdown would be worse than the raw
+field.</p>
+<p>Options come in the order of their labels and stop at the first 1000. When there
+are more, the list ends with <code>Only the first 1000 are listed.</code>, and the target
+table wants a search box (section 15), not a list.</p>
 <h2 id="9-role-based-access-control">9. Role-based access control<a class="headerlink" href="#9-role-based-access-control" title="Permanent link">&para;</a></h2>
 <p>By default every operator who signs in (<code>isAdmin</code>) can do everything the
 <code>AdminModel</code> flags allow. To narrow a principal to a subset of models or
@@ -2475,6 +2528,21 @@ allow. And the panel never shows a door that answers an error — a model withou
 <code>VIEW</code> disappears from the sidebar and the dashboard, an action without
 permission drops out of the bulk dropdown, and the <strong>+ New</strong>, <strong>Edit</strong> and
 <strong>Delete</strong> buttons appear only when the policy allows them.</p>
+<p>The same goes for the pages of <strong>other</strong> models. A model without <code>VIEW</code> behaves
+there as if it were not registered: the foreign key pointing at it becomes a
+plain text field, in the form and in the filter, with no dropdown, no autocomplete
+and no label; its inline and its audit timeline are not shown. In an editable
+inline, changing a row needs <code>EDIT</code> on the child, adding one needs <code>CREATE</code> and
+removing one needs <code>DELETE</code>.</p>
+<div class="admonition danger">
+<p class="admonition-title">The policy covers models, and only models</p>
+<p>The <strong>SQL console</strong>, the <strong>logs</strong> page and the <strong>tasks</strong> page do not consult
+the <code>accessPolicy</code>. Once enabled, any operator who can sign in reaches them,
+whatever their role — and the console reads the tables of the models you
+denied. Enable them only when every operator may use them, or mount a second
+<code>makeAdminRouter</code> with its own <code>prefix</code> and an <code>authBackend</code> that lets only the
+right people in.</p>
+</div>
 <div class="admonition info">
 <p class="admonition-title">404 and 403 mean different things</p>
 <p>A disabled flag answers <strong>404</strong> — that view does not exist in this panel. A
@@ -2571,8 +2639,8 @@ the table:</p>
 <p>Clicking a tab applies <code>?lens=&lt;slug&gt;</code>. A lens's filters are <strong>ANDed</strong> with
 whatever the operator typed, so search and filters keep working on top of it;
 the lens ordering holds until the operator clicks a column header. The <strong>All</strong>
-tab returns to the unfiltered list, and <code>lens</code> travels through the pagination,
-sorting and export links.</p>
+tab returns to the list without a preset, and <code>lens</code> travels through the search and
+filter form and the pagination, sorting and export links.</p>
 <h2 id="13-file-and-image-uploads">13. File and image uploads<a class="headerlink" href="#13-file-and-image-uploads" title="Permanent link">&para;</a></h2>
 <p>A String column holding a file path/key can render as an <strong>upload input</strong>. List
 it in <code>uploadFields</code> and pass an <code>uploadStorage</code> — the backends the SDK already
@@ -2591,7 +2659,10 @@ ships will do:</p>
 <li>The form becomes <code>multipart/form-data</code> on its own when an upload field exists.</li>
 <li><strong>Create</strong>: a file is required only when the column is <code>NOT NULL</code> with no default.</li>
 <li><strong>Edit</strong>: no new file keeps the current one (the form shows <code>Current: …</code>); a
-  new file replaces it.</li>
+  new file replaces it in the column. The previous file stays in the storage: the
+  panel cannot know who else points at it.</li>
+<li>The file is stored <strong>after</strong> the form validates. If the database then refuses
+  the row, the file is removed, so a rejected form leaves nothing behind.</li>
 <li>The column stores the storage <strong>key</strong> (<code>&lt;slug&gt;/&lt;field&gt;/&lt;uuid&gt;.&lt;ext&gt;</code>); use the
   <code>uploadStorage</code> to serve or download it later.</li>
 </ul>
@@ -2606,7 +2677,8 @@ filename escaping): the case for depending rather than reimplementing.</p>
 <div class="admonition danger">
 <p class="admonition-title">Upload cap</p>
 <p><code>makeAdminRouter(site, { maxUploadBytes })</code> bounds what is accepted (default
-10 MB). A file over the cap comes back as a form error with nothing written.
+10 MB), for each file and for each text field of the same form. What goes over
+the cap comes back as a form error with nothing written.
 Files are buffered in memory — which is what a panel needs (an operator
 attaching a document), not a streaming ingest path.</p>
 </div>
@@ -2624,12 +2696,19 @@ rows from an uploaded file:</p>
 <p>The file is UTF-8 with a header row; unknown columns are ignored and the
 recognised ones are the same the form edits. Every row goes through the same
 coercion and validation as the form, and the ones that fail come back in a table
-with the <strong>spreadsheet row number</strong> (starting at 2, since row 1 is the header)
-and the reason. The ones that pass are created — a partial import is a normal
+with the <strong>spreadsheet row number</strong> (starting at 2, since row 1 is the header,
+and counting blank rows, which are skipped) and the reason. The ones that pass are created — a partial import is a normal
 outcome, not an error.</p>
+<p>A file says nothing about a column it does not have, so that column keeps its
+default. A blank cell is <code>NULL</code>, or the default in a column that cannot be
+<code>NULL</code>. In a boolean column, <code>true</code>/<code>yes</code>/<code>on</code>/<code>1</code> and <code>false</code>/<code>no</code>/<code>off</code>/<code>0</code> are
+read, in any case; another word is an error on that row, not "no".</p>
+<p>A CSV exported by the admin imports back into the same values, including the texts
+the export protected with a <code>'</code>.</p>
 <div class="admonition tip">
 <p class="admonition-title">The parser follows RFC 4180</p>
-<p>A quoted field may contain commas, newlines and doubled quotes, and the BOM
+<p>A quoted field may contain commas, newlines and doubled quotes, a quote that is
+never closed is an error naming the row where it opened, and the BOM
 Excel writes is stripped — without that the first column name would never
 match. An import that mangles exactly the rows someone took the trouble to
 quote is worse than no import.</p>
@@ -2683,10 +2762,14 @@ single submit that creates, edits and deletes at once.</p>
 <li>An editable formset needs the child model <strong>registered on the same site</strong> with
   <code>canEdit</code>; <code>canDelete</code> (on the inline <strong>and</strong> the child admin) adds the
   per-row delete checkbox.</li>
-<li>A blank add row with every field empty is skipped — submitting the formset
-  without filling the extra row does not create an empty child.</li>
+<li>The add row appears when the operator may create the child and the formset has
+  every column a new child requires; a required upload or autocomplete does not
+  fit in it, so there the <strong>Add</strong> button is the way.</li>
+<li>An add row left as it came, defaults included, is skipped — submitting the
+  formset without filling the extra row does not create an empty child.</li>
 <li>A row that fails validation comes back with what the operator typed plus the
-  per-field error, while the other rows in the same submit are saved.</li>
+  per-field error, while the other rows in the same submit are saved and stay on
+  the page next to it.</li>
 </ul>
 <div class="admonition danger">
 <p class="admonition-title">The parent foreign key stays out of the formset</p>
@@ -2701,7 +2784,8 @@ table.</p>
 </div>
 <div class="admonition info">
 <p class="admonition-title">Row cap</p>
-<p>The block renders at most 50 children and says how many exist in total. A
+<p>The block renders the 50 oldest children (by <code>createdAt</code>; without that column,
+the first 50 by primary key) and says how many exist in total. A
 parent with more than that wants the child's own list view with a filter,
 not a giant formset on the parent's page.</p>
 </div>
@@ -2777,10 +2861,65 @@ groups keywords: <code>read</code>, <code>insert</code>, <code>update</code>, <c
 <code>TRUNCATE</code> — the one nobody undoes) and <code>admin</code> (<code>GRANT</code>/<code>REVOKE</code>/<code>SET</code>). A
 statement the parser <strong>cannot</strong> understand lands in <code>admin</code> on purpose: a
 construct nobody anticipated needs the most privileged capability, not the least.</p>
+<p>What counts is what the statement <strong>does</strong>, not its first word, both for the
+policy and for the audit trail:</p>
+<table>
+<thead>
+<tr>
+<th>Statement</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WITH d AS (DELETE FROM users … RETURNING id) SELECT * FROM d</code></td>
+<td><code>read</code> + <code>delete</code></td>
+</tr>
+<tr>
+<td><code>SELECT * INTO copied FROM users</code></td>
+<td><code>read</code> + <code>ddl</code></td>
+</tr>
+<tr>
+<td><code>INSERT … ON CONFLICT … DO UPDATE</code>, <code>ON DUPLICATE KEY UPDATE</code>, <code>REPLACE</code></td>
+<td><code>insert</code> + <code>update</code></td>
+</tr>
+<tr>
+<td><code>COPY …</code>, <code>EXPLAIN …</code>, <code>DO $$ … $$</code> (the parser does not read them)</td>
+<td><code>admin</code></td>
+</tr>
+<tr>
+<td><code>SELECT … INTO OUTFILE</code> (MySQL)</td>
+<td><code>read</code> + <code>admin</code></td>
+</tr>
+<tr>
+<td><code>SELECT setval(…)</code>, <code>set_config(…)</code>, <code>pg_terminate_backend(…)</code>, <code>lo_export(…)</code>, <code>dblink(…)</code>, <code>query_to_xml(…)</code> and other built-ins that act on the server</td>
+<td><code>read</code> + <code>admin</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition info">
+<p class="admonition-title">A read-only console runs in a read-only transaction</p>
+<p>A function <strong>you</strong> created can write under any name, and no list of names
+covers that. So, on PostgreSQL and MySQL, when the policy grants only <code>read</code>
+and you did not pass a <code>run</code>, the statement runs inside a <code>READ ONLY</code>
+transaction and the database itself refuses the write. SQLite has no such
+transaction. With your own <code>run</code>, the connection is yours: open it with the
+restricted role above.</p>
+</div>
 <p>Other guards: <code>requireWhereOnWrites</code> (default <code>true</code>) refuses an <code>UPDATE</code>/<code>DELETE</code>
-with no <code>WHERE</code>; <code>allowTables</code>/<code>denyTables</code> restrict the tables — with an allow
-list, a statement naming no table at all is refused too, so <code>allowTables</code> fails
-closed; <code>maxRows</code> (default 200) bounds what comes back to the browser.</p>
+with no <code>WHERE</code>, inside a CTE too — and a <code>WHERE</code> that reads no column
+(<code>WHERE true</code>, <code>WHERE 1 = 1</code>) limits nothing, so it counts as none;
+<code>allowTables</code>/<code>denyTables</code> restrict the tables
+— with an allow list, a statement naming no table at all is refused too, so
+<code>allowTables</code> fails closed, and with a deny list a statement the parser cannot
+read is refused, because its tables are unknown; <code>maxRows</code> (default 200) bounds
+what comes back to the browser.</p>
+<div class="admonition warning">
+<p class="admonition-title"><code>maxRows</code> does not bound what the database returns</p>
+<p>The operator's SQL runs as written, so <code>SELECT * FROM events</code> brings the whole table
+into the service's memory before the cut. On a large table, write a <code>LIMIT</code>, and give
+the database user a <code>statement_timeout</code>.</p>
+</div>
 <p><strong>Every attempt</strong> — allowed or refused — reaches <code>onAudit</code> with the SQL, the
 operator, the verdict, the reason, the duration and the row count. A hook that
 throws is logged and swallowed: an audit trail that can break the thing it audits
@@ -2818,14 +2957,18 @@ schedule.</p>
 the worker itself.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">jobs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">JobStore</span><span class="p">(</span><span class="nx">JobModel</span><span class="p">,</span><span class="w"> </span><span class="nx">session</span><span class="p">);</span>
 <a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">job</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">enqueue</span><span class="p">(</span><span class="s2">&quot;nightly-export&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">day</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">start</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">));</span>
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">exportOrders</span><span class="p">(</span><span class="nx">day</span><span class="p">);</span>
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">succeed</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">),</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">fail</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">),</span><span class="w"> </span><span class="nx">error</span><span class="p">);</span>
-<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="p">}</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">);</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">start</span><span class="p">(</span><span class="nx">id</span><span class="p">))</span><span class="w"> </span><span class="o">===</span><span class="w"> </span><span class="mf">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="p">;</span><span class="w"> </span><span class="c1">// cancelled while in the queue</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">exportOrders</span><span class="p">(</span><span class="nx">day</span><span class="p">);</span>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">succeed</span><span class="p">(</span><span class="nx">id</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">fail</span><span class="p">(</span><span class="nx">id</span><span class="p">,</span><span class="w"> </span><span class="nx">error</span><span class="p">);</span>
+<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a><span class="p">}</span>
 </code></pre></div>
+<p>A cancelled run <strong>stays cancelled</strong>: <code>start</code>, <code>succeed</code> and <code>fail</code> change nothing on it and
+return <code>0</code>. That is how the worker learns it does not have to begin. A run that failed may
+start again, with <code>jobs.start(id, 2)</code>.</p>
 <p>Every transition is a method rather than a raw update, so "finished" always
 moves the same columns together — a status without a <code>finishedAt</code> is the kind of
 half-written row that makes a history screen lie.</p>

@@ -1305,6 +1305,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. Logs em arquivo por nível + 500.log">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#o-que-cada-linha-traz" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        O que cada linha traz
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1585,6 +1602,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. Logs em arquivo por nível + 500.log">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#o-que-cada-linha-traz" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        O que cada linha traz
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1649,7 +1683,7 @@ resolve o caminho de forma segura contra traversal.</p>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/files/:name&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">(</span><span class="nx">req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">,</span><span class="w"> </span><span class="nx">next</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="kd">const</span><span class="w"> </span><span class="nx">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">resolveDownloadPath</span><span class="p">(</span><span class="s2">&quot;/srv/uploads&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">req</span><span class="p">.</span><span class="nx">params</span><span class="p">.</span><span class="nx">name</span><span class="p">);</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="k">await</span><span class="w"> </span><span class="nx">sendFileDownload</span><span class="p">(</span><span class="nx">req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">,</span><span class="w"> </span><span class="nx">path</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">inline</span><span class="o">:</span><span class="w"> </span><span class="kt">false</span><span class="w"> </span><span class="p">});</span><span class="w"> </span><span class="c1">// 200 ou 206</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="k">await</span><span class="w"> </span><span class="nx">sendFileDownload</span><span class="p">(</span><span class="nx">req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">,</span><span class="w"> </span><span class="nx">path</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">inline</span><span class="o">:</span><span class="w"> </span><span class="kt">false</span><span class="w"> </span><span class="p">});</span><span class="w"> </span><span class="c1">// 200, 206 ou 416</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">err</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="nx">next</span><span class="p">(</span><span class="nx">err</span><span class="p">);</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="p">}</span>
@@ -1665,8 +1699,45 @@ força o download (<code>attachment</code>). O nome cai para o basename do arqui
 <div class="admonition danger">
 <p class="admonition-title">Sempre resolva caminhos vindos do cliente com <code>resolveDownloadPath</code></p>
 <p>Concatenar <code>req.params</code> num caminho abre porta para <code>../../etc/passwd</code>.
-<code>resolveDownloadPath(root, rel)</code> normaliza e lança se o resultado escapar da
-raiz.</p>
+<code>resolveDownloadPath(root, rel, subdir?)</code> recusa tudo o que sai da raiz: <code>..</code>,
+byte nulo e link simbólico que aponta para fora. Um caminho que começa com <code>/</code>
+começa na raiz. O <code>subdir</code> passa pela mesma verificação.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">O que o cliente recebe para cada <code>Range</code></p>
+<table>
+<thead>
+<tr>
+<th>O header</th>
+<th>A resposta</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bytes=2-5</code>, <code>bytes=2-</code>, <code>bytes=-3</code></td>
+<td><code>206</code> com aquele pedaço e <code>Content-Range: bytes 2-5/10</code></td>
+</tr>
+<tr>
+<td><code>bytes=10-</code> num arquivo de 10 bytes</td>
+<td><code>416</code> com <code>Content-Range: bytes */10</code></td>
+</tr>
+<tr>
+<td>Malformado, em outra unidade, ou com vários intervalos</td>
+<td><code>200</code> com o arquivo inteiro</td>
+</tr>
+</tbody>
+</table>
+<p>O <code>416</code> também passa pelo <code>next(err)</code>, com o código <code>RANGE_NOT_SATISFIABLE</code>.
+<code>Range</code> só vale em <code>GET</code>.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">O que o cliente recebe quando não há arquivo</p>
+<p>Caminho que sai da raiz, arquivo que não existe e diretório respondem o mesmo
+<code>404</code> (<code>NotFoundException</code>), sem dizer qual foi o caso. Por isso o
+<code>next(err)</code> da receita importa: é ele que transforma a recusa em resposta.</p>
+<p>Cliente que cancela o download no meio não é erro: o arquivo é fechado e a
+promise resolve. Falha de disco no meio da transferência derruba a conexão e
+rejeita a promise, porque um <code>200</code> já enviado não volta atrás.</p>
 </div>
 <hr />
 <h2 id="2-logs-em-arquivo-por-nivel-500log">2. Logs em arquivo por nível + <code>500.log</code><a class="headerlink" href="#2-logs-em-arquivo-por-nivel-500log" title="Permanent link">&para;</a></h2>
@@ -1684,28 +1755,71 @@ instala um sink que, além disso, <strong>anexa</strong> cada registro a <code>&
 </code></pre></div>
 <p>Os handlers de erro do SDK já marcam respostas 500 com <code>http_500</code>, então elas
 caem no <code>500.log</code> automaticamente.</p>
+<p>Um arquivo que não pode ser escrito (sem permissão, disco cheio) gera <strong>um</strong> aviso e
+fica de fora até o processo reiniciar. Sua API continua respondendo, e os registros
+continuam indo para stdout/stderr.</p>
+<h3 id="o-que-cada-linha-traz">O que cada linha traz<a class="headerlink" href="#o-que-cada-linha-traz" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">JSONLogger</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">logger</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">JSONLogger</span><span class="p">(</span><span class="s2">&quot;app.orders&quot;</span><span class="p">);</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">charge</span><span class="p">(</span><span class="nx">order</span><span class="p">);</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">  </span><span class="nx">logger</span><span class="p">.</span><span class="nx">error</span><span class="p">(</span><span class="s2">&quot;Falha na cobrança&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">orderId</span><span class="o">:</span><span class="w"> </span><span class="kt">order.id</span><span class="p">,</span><span class="w"> </span><span class="nx">error</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">&quot;timestamp&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2026-12-24T12:00:00.000Z&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">&quot;level&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">&quot;logger&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;app.orders&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nt">&quot;message&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Falha na cobrança&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="nt">&quot;requestId&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;6f1c…&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span><span class="nt">&quot;orderId&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="p">,</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="nt">&quot;error&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Error&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;message&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;card refused&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;stack&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Error: card refused\n    at …&quot;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">}</span>
+</code></pre></div>
+<p>Passe o próprio erro, não <code>String(error)</code>: nome, mensagem, stack e <code>cause</code> são
+escritos. Os outros campos do erro ficam de fora, porque um erro de banco carrega os
+parâmetros do comando que falhou.</p>
+<p>O log <strong>nunca lança</strong>: um <code>bigint</code> vira string e uma referência circular vira
+<code>"[Circular]"</code>.</p>
+<div class="admonition tip">
+<p class="admonition-title">Escrevendo seu próprio sink</p>
+<p>O <code>addLogSink</code> entrega o registro com os valores originais. Transforme em texto com
+<code>serializeLogRecord(record)</code>, que tem as mesmas garantias, em vez de
+<code>JSON.stringify(record)</code>.</p>
+</div>
 <hr />
 <h2 id="3-endpoint-de-leitura-dos-logs">3. Endpoint de leitura dos logs<a class="headerlink" href="#3-endpoint-de-leitura-dos-logs" title="Permanent link">&para;</a></h2>
 <p><code>makeLogsRouter</code> serve os arquivos paginados (mais novos primeiro). <strong>Proteja-o</strong>
 — expõe dados operacionais:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">makeLogsRouter</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="nx">makeLogsRouter</span><span class="p">({</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nx">dir</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;logs&quot;</span><span class="p">,</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nx">guards</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="nx">adminOnly</span><span class="p">],</span><span class="w"> </span><span class="c1">// seu middleware de auth</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="p">}),</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">makeLogsRouter</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nx">makeLogsRouter</span><span class="p">({</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="nx">dir</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;logs&quot;</span><span class="p">,</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="nx">guards</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="nx">adminOnly</span><span class="p">],</span><span class="w"> </span><span class="c1">// seu middleware de auth</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="p">}),</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="p">);</span>
 </code></pre></div>
 <p><code>GET /logs?source=all&amp;page=1&amp;pageSize=50</code>. <code>source</code> ∈ <code>all</code> / <code>debug</code> / <code>info</code> /
 <code>warning</code> / <code>error</code> / <code>500</code>. Devolve <code>{ items, total, page, pageSize, pages }</code>;
 combine com <code>logEntrySchema</code> para tipar cada item.</p>
+<p><code>source=all</code> junta os arquivos numa linha do tempo só, pela data do campo
+<code>timestamp</code> de cada registro. Um registro sem <code>timestamp</code> fica ao lado do vizinho
+que está antes dele no arquivo. Um arquivo que não dá para ler fica de fora, com um aviso
+no log.</p>
+<p>Os arquivos são lidos linha a linha, e só a página pedida fica na memória: um log de
+vários gigabytes demora, mas não derruba o serviço. Para a mesma leitura no seu código,
+use <code>readNewestLogEntries(dir, source, { skip, take, accept })</code>.</p>
 <hr />
 <h2 id="recapitulando">Recapitulando<a class="headerlink" href="#recapitulando" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>sendFileDownload</code> (Range/206) e <code>sendBytesDownload</code>; <code>resolveDownloadPath</code>
   contra traversal.</li>
 <li><code>configureFileLogging({ dir })</code> → per-nível + <code>500.log</code>; <code>close()</code> no shutdown.</li>
+<li><code>logger.error("…", { error })</code> escreve o erro inteiro, e o log nunca lança.</li>
 <li><code>makeLogsRouter({ dir, guards })</code> → leitura paginada. ✅</li>
 </ul>
 

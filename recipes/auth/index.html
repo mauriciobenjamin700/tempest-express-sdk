@@ -1064,6 +1064,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Fluxos: MFA, ativação e reset de senha">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mais-de-um-processo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mais de um processo
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1607,6 +1624,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Fluxos: MFA, ativação e reset de senha">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mais-de-um-processo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mais de um processo
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1696,8 +1730,8 @@ desacoplado do ORM via uma interface <code>UserStore</code>.</p>
 <a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a><span class="w">  </span><span class="p">}</span>
 <a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a><span class="p">}</span>
 <a id="__codelineno-1-35" name="__codelineno-1-35" href="#__codelineno-1-35"></a>
-<a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a><span class="c1">// 2. Componha o serviço.</span>
-<a id="__codelineno-1-37" name="__codelineno-1-37" href="#__codelineno-1-37"></a><span class="kd">const</span><span class="w"> </span><span class="nx">jwt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">JWTUtils</span><span class="p">(</span><span class="nx">process</span><span class="p">.</span><span class="nx">env</span><span class="p">.</span><span class="nx">JWT_SECRET</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s2">&quot;dev-secret&quot;</span><span class="p">);</span>
+<a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a><span class="c1">// 2. Componha o serviço. Sem JWT_SECRET o construtor lança, e a aplicação não sobe.</span>
+<a id="__codelineno-1-37" name="__codelineno-1-37" href="#__codelineno-1-37"></a><span class="kd">const</span><span class="w"> </span><span class="nx">jwt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">JWTUtils</span><span class="p">(</span><span class="nx">process</span><span class="p">.</span><span class="nx">env</span><span class="p">.</span><span class="nx">JWT_SECRET</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s2">&quot;&quot;</span><span class="p">);</span>
 <a id="__codelineno-1-38" name="__codelineno-1-38" href="#__codelineno-1-38"></a><span class="kd">const</span><span class="w"> </span><span class="nx">service</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">UserAuthService</span><span class="p">({</span>
 <a id="__codelineno-1-39" name="__codelineno-1-39" href="#__codelineno-1-39"></a><span class="w">  </span><span class="nx">store</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">MemoryStore</span><span class="p">(),</span>
 <a id="__codelineno-1-40" name="__codelineno-1-40" href="#__codelineno-1-40"></a><span class="w">  </span><span class="nx">password</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">PasswordUtils</span><span class="p">(),</span>
@@ -1731,33 +1765,61 @@ desacoplado do ORM via uma interface <code>UserStore</code>.</p>
 <li><code>makeJwtAuthMiddleware(jwt)</code> decodifica o <code>Bearer</code> e popula <code>req.auth</code>.</li>
 <li><code>requireRoles("admin")</code> exige a role; senão → <strong>403</strong>.</li>
 <li>Token ausente/ inválido → <strong>401</strong> no envelope padrão.</li>
+<li>Só entra token de <strong>acesso</strong>: um refresh token ou o <code>mfaToken</code> do login são assinados
+  com a mesma chave, mas respondem <strong>401</strong> <code>INVALID_TOKEN</code>. Um token sem o claim <code>type</code>
+  passa.</li>
 </ul>
 <div class="admonition tip">
 <p class="admonition-title">Soft auth</p>
 <p>Use <code>makeJwtAuthMiddleware(jwt, { required: false })</code> para popular <code>req.auth</code>
 quando houver token, sem rejeitar anônimos.</p>
 </div>
+<div class="admonition tip">
+<p class="admonition-title">Você emite outros tipos de token?</p>
+<p>Se os seus tokens levam um <code>type</code> próprio, diga quais entram:
+<code>makeJwtAuthMiddleware(jwt, { acceptTypes: ["service"] })</code>.</p>
+</div>
+<p>Fora do middleware, a assinatura válida não basta: confira também o tipo. No
+handshake de um WebSocket, por exemplo:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">attachWebSocketHub</span><span class="p">,</span><span class="w"> </span><span class="nx">isAccessToken</span><span class="p">,</span><span class="w"> </span><span class="nx">tokenFromUrl</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">await</span><span class="w"> </span><span class="nx">attachWebSocketHub</span><span class="p">(</span><span class="nx">server</span><span class="p">,</span><span class="w"> </span><span class="nx">hub</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nx">authenticate</span><span class="o">:</span><span class="w"> </span><span class="kt">async</span><span class="w"> </span><span class="p">({</span><span class="w"> </span><span class="nx">url</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="kd">const</span><span class="w"> </span><span class="nx">claims</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">jwt</span><span class="p">.</span><span class="nx">decodeOrNull</span><span class="p">(</span><span class="nx">tokenFromUrl</span><span class="p">(</span><span class="nx">url</span><span class="p">)</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s2">&quot;&quot;</span><span class="p">);</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">claims</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nx">isAccessToken</span><span class="p">(</span><span class="nx">claims</span><span class="p">)</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="nb">String</span><span class="p">(</span><span class="nx">claims</span><span class="p">.</span><span class="nx">sub</span><span class="p">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kc">null</span><span class="p">;</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="p">});</span>
+</code></pre></div>
 <h2 id="fluxos-mfa-ativacao-e-reset-de-senha">Fluxos: MFA, ativação e reset de senha<a class="headerlink" href="#fluxos-mfa-ativacao-e-reset-de-senha" title="Permanent link">&para;</a></h2>
 <p>Passe serviços opcionais ao <code>makeAuthRouter</code> para montar os fluxos. Cada um usa
 um <strong>store dedicado</strong> (implemente só os que usar).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nx">ActivationService</span><span class="p">,</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nx">MfaService</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nx">PasswordResetService</span><span class="p">,</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nx">TOTPHelper</span><span class="p">,</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="nx">makeAuthRouter</span><span class="p">,</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="nx">a</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">  </span><span class="nx">makeAuthRouter</span><span class="p">({</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="nx">service</span><span class="p">,</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">    </span><span class="nx">jwt</span><span class="p">,</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">    </span><span class="nx">activation</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">ActivationService</span><span class="p">({</span><span class="w"> </span><span class="nx">store</span><span class="w"> </span><span class="p">}),</span><span class="w">               </span><span class="c1">// POST /auth/activate</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">    </span><span class="nx">passwordReset</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">PasswordResetService</span><span class="p">({</span><span class="w"> </span><span class="nx">store</span><span class="p">,</span><span class="w"> </span><span class="nx">password</span><span class="w"> </span><span class="p">}),</span><span class="w"> </span><span class="c1">// /auth/password-reset/*</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">    </span><span class="nx">mfa</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">MfaService</span><span class="p">({</span><span class="w"> </span><span class="nx">store</span><span class="p">,</span><span class="w"> </span><span class="nx">totp</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">TOTPHelper</span><span class="p">({</span><span class="w"> </span><span class="nx">issuer</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Minha App&quot;</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">}),</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">  </span><span class="p">}),</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nx">ActivationService</span><span class="p">,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nx">MfaService</span><span class="p">,</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nx">PasswordResetService</span><span class="p">,</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nx">TOTPHelper</span><span class="p">,</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="nx">makeAuthRouter</span><span class="p">,</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="nx">a</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">  </span><span class="nx">makeAuthRouter</span><span class="p">({</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">    </span><span class="nx">service</span><span class="p">,</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">    </span><span class="nx">jwt</span><span class="p">,</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">    </span><span class="nx">activation</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">ActivationService</span><span class="p">({</span><span class="w"> </span><span class="nx">store</span><span class="w"> </span><span class="p">}),</span><span class="w">               </span><span class="c1">// POST /auth/activate</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">    </span><span class="nx">passwordReset</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">PasswordResetService</span><span class="p">({</span><span class="w"> </span><span class="nx">store</span><span class="p">,</span><span class="w"> </span><span class="nx">password</span><span class="w"> </span><span class="p">}),</span><span class="w"> </span><span class="c1">// /auth/password-reset/*</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">    </span><span class="nx">onPasswordResetRequested</span><span class="o">:</span><span class="w"> </span><span class="kt">async</span><span class="w"> </span><span class="p">({</span><span class="w"> </span><span class="nx">email</span><span class="p">,</span><span class="w"> </span><span class="nx">token</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="w">      </span><span class="k">await</span><span class="w"> </span><span class="nx">mailer</span><span class="p">.</span><span class="nx">send</span><span class="p">({</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">        </span><span class="nx">to</span><span class="o">:</span><span class="w"> </span><span class="kt">email</span><span class="p">,</span>
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">        </span><span class="nx">subject</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Redefinir senha&quot;</span><span class="p">,</span>
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="w">        </span><span class="nx">text</span><span class="o">:</span><span class="w"> </span><span class="sb">`https://app/reset?token=</span><span class="si">${</span><span class="nb">encodeURIComponent</span><span class="p">(</span><span class="nx">token</span><span class="p">)</span><span class="si">}</span><span class="sb">`</span><span class="p">,</span>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="w">      </span><span class="p">});</span>
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="w">    </span><span class="p">},</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">    </span><span class="nx">mfa</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">MfaService</span><span class="p">({</span><span class="w"> </span><span class="nx">store</span><span class="p">,</span><span class="w"> </span><span class="nx">totp</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">TOTPHelper</span><span class="p">({</span><span class="w"> </span><span class="nx">issuer</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Minha App&quot;</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">}),</span>
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">  </span><span class="p">}),</span>
+<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="p">);</span>
 </code></pre></div>
+<p><code>onPasswordResetRequested</code> é obrigatório quando você passa <code>passwordReset</code>: sem ele o
+token não teria como chegar ao dono da conta, então o <code>makeAuthRouter</code> lança no boot.</p>
 <p>Rotas montadas:</p>
 <table>
 <thead>
@@ -1781,7 +1843,7 @@ um <strong>store dedicado</strong> (implemente só os que usar).</p>
 </tr>
 <tr>
 <td><code>POST /auth/mfa/enroll</code></td>
-<td>guardada (JWT) → <code>{ secret, otpauthUri }</code> (QR)</td>
+<td>guardada (JWT) → <code>{ secret, otpauthUri }</code> (QR); com MFA já ligado, exige <code>{ code }</code></td>
 </tr>
 <tr>
 <td><code>POST /auth/mfa/confirm</code></td>
@@ -1795,43 +1857,115 @@ um <strong>store dedicado</strong> (implemente só os que usar).</p>
 </table>
 <ul>
 <li><strong>Tokens opacos</strong>: ativação/reset guardam só o <strong>hash SHA-256</strong>; o plaintext
-  vai no link por email. Token inválido/expirado → <strong>401</strong>.</li>
+  vai no link por email. Token inválido, expirado ou já usado → <strong>401</strong>. Usar um link
+  invalida os outros links do mesmo usuário.</li>
+<li><strong>Conta inativa</strong>: se o seu <code>UserStore.create</code> cria o usuário com <code>isActive: false</code>, o
+  signup responde <strong>201</strong> com <code>tokens: null</code>. Os tokens vêm no login, depois da ativação.</li>
+<li><strong>Troca de senha</strong>: os refresh tokens emitidos com a senha antiga param de valer. Os
+  tokens de acesso já emitidos valem até expirar (<code>accessTtlSeconds</code>, 1 hora por padrão).
+  Um refresh token sem a claim <code>pwd</code>, de antes da 0.35 ou assinado pelo seu código, não está
+  preso a uma senha: renová-lo mantém a validade original, e depois o usuário faz login.</li>
 <li><strong>MFA</strong>: <code>TOTPHelper</code> nativo (RFC 6238). <code>enroll</code> gera o segredo e a URI de QR;
-  <code>confirm</code> verifica um código e liga o MFA; código errado → <strong>422</strong>.</li>
+  <code>confirm</code> verifica um código e liga o MFA; código errado → <strong>422</strong>. Com o MFA ligado,
+  um novo <code>enroll</code> sem código → <strong>409</strong> <code>MFA_ALREADY_ENABLED</code>.</li>
+<li><strong>Código usado uma vez, poucas tentativas</strong>: um código aceito não vale de novo, e
+  depois de 5 códigos errados em 5 minutos o usuário fica bloqueado até a janela passar →
+  <strong>429</strong> com <code>Retry-After</code>. Ajuste com <code>new MfaService({ …, throttle })</code>.</li>
 <li><strong>MFA no login (challenge)</strong>: passe <code>mfa</code> também ao <code>UserAuthService</code>. Para
   usuários com MFA ligado, <code>POST /auth/login</code> responde
   <code>{ mfaRequired: true, mfaToken }</code> (sem tokens); o cliente conclui com
   <code>POST /auth/mfa/challenge { mfaToken, code }</code> → tokens. Código/token
   inválido → <strong>401</strong>. Sem MFA ligado, o login devolve os tokens direto.</li>
-<li><strong>Anti-enumeração</strong>: <code>password-reset/request</code> sempre responde 202; o <code>token</code> só
-  volta no corpo em setup dev (em produção, o serviço envia por email).</li>
+<li><strong>Anti-enumeração</strong>: <code>password-reset/request</code> responde o mesmo 202 para qualquer email,
+  <strong>antes</strong> de procurar a conta, então nem o tempo entrega quem existe. Falha no envio vai
+  para o log. O login também gasta o mesmo tempo com email desconhecido e senha errada.</li>
 </ul>
+<div class="admonition danger">
+<p class="admonition-title"><code>exposePasswordResetToken</code> é só para a sua máquina</p>
+<p>Com <code>exposePasswordResetToken: true</code> o token volta no corpo da resposta, o que ajuda
+num teste local. Em produção, qualquer pessoa que saiba um email toma a conta.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">Senhas com mais de 72 bytes</p>
+<p>O bcrypt ignora o que passa de 72 bytes: duas senhas longas com o mesmo começo
+abririam a mesma conta. <code>PasswordUtils.hash</code> recusa com <strong>422</strong> e
+<code>details: { maxBytes: 72 }</code>. Contas criadas antes continuam entrando.</p>
+</div>
+<h3 id="mais-de-um-processo">Mais de um processo<a class="headerlink" href="#mais-de-um-processo" title="Permanent link">&para;</a></h3>
+<p>Com um store simples, três garantias valem dentro de <strong>cada</strong> processo. Se você roda
+réplicas, implemente estes métodos opcionais, cada um uma única instrução no banco:</p>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Método</th>
+<th>O que faz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PasswordResetStore</code></td>
+<td><code>consumeResetToken(hash)</code></td>
+<td>apaga e devolve a linha (<code>DELETE … RETURNING</code>)</td>
+</tr>
+<tr>
+<td><code>PasswordResetStore</code></td>
+<td><code>clearUserResetTokens(userId)</code></td>
+<td>apaga os outros links do usuário</td>
+</tr>
+<tr>
+<td><code>ActivationStore</code></td>
+<td><code>consumeActivationToken(hash)</code></td>
+<td>idem, para ativação</td>
+</tr>
+<tr>
+<td><code>ActivationStore</code></td>
+<td><code>clearUserActivationTokens(userId)</code></td>
+<td>idem, para ativação</td>
+</tr>
+<tr>
+<td><code>MfaStore</code></td>
+<td><code>consumeStep(userId, step)</code></td>
+<td>grava o passo do código aceito; devolve <code>false</code> se já houver um igual ou maior</td>
+</tr>
+</tbody>
+</table>
+<p>As tentativas de MFA também são contadas em memória; passe um <code>AttemptThrottle</code> com
+<code>backend</code> compartilhado para somá-las entre réplicas.</p>
 <h2 id="paginas-html-opcional">Páginas HTML (opcional)<a class="headerlink" href="#paginas-html-opcional" title="Permanent link">&para;</a></h2>
 <p>O SDK favorece a API JSON + frontend desacoplado, mas um link de email
 (ativação, reset) às vezes precisa cair numa página <strong>do servidor</strong> — não há SPA
 pra rotear. <code>renderAuthResultPage</code> e <code>renderPasswordResetFormPage</code> geram páginas
 HTML autocontidas e theme-aware (sem template engine, sem assets externos):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">renderAuthResultPage</span><span class="p">,</span><span class="w"> </span><span class="nx">renderPasswordResetFormPage</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/activate&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">(</span><span class="nx">req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">activation</span><span class="p">.</span><span class="nx">activate</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">req</span><span class="p">.</span><span class="nx">query</span><span class="p">.</span><span class="nx">token</span><span class="p">)).</span><span class="nx">then</span><span class="p">(()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="kc">true</span><span class="p">).</span><span class="k">catch</span><span class="p">(()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="kc">false</span><span class="p">);</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="kr">type</span><span class="p">(</span><span class="s2">&quot;html&quot;</span><span class="p">).</span><span class="nx">send</span><span class="p">(</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="nx">renderAuthResultPage</span><span class="p">({</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="nx">ok</span><span class="p">,</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">      </span><span class="nx">title</span><span class="o">:</span><span class="w"> </span><span class="kt">ok</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s2">&quot;Conta ativada&quot;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Link inválido&quot;</span><span class="p">,</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">      </span><span class="nx">message</span><span class="o">:</span><span class="w"> </span><span class="kt">ok</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s2">&quot;Você já pode entrar.&quot;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;O link expirou ou já foi usado.&quot;</span><span class="p">,</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">      </span><span class="p">...(</span><span class="nx">ok</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">cta</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">href</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;https://app/login&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">label</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Entrar&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="p">{}),</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">    </span><span class="p">}),</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">  </span><span class="p">);</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="p">});</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/reset&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nx">req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="kr">type</span><span class="p">(</span><span class="s2">&quot;html&quot;</span><span class="p">).</span><span class="nx">send</span><span class="p">(</span>
-<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">    </span><span class="nx">renderPasswordResetFormPage</span><span class="p">({</span><span class="w"> </span><span class="nx">action</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;/auth/password-reset/confirm&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">token</span><span class="o">:</span><span class="w"> </span><span class="kt">String</span><span class="p">(</span><span class="nx">req</span><span class="p">.</span><span class="nx">query</span><span class="p">.</span><span class="nx">token</span><span class="p">)</span><span class="w"> </span><span class="p">}),</span>
-<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">  </span><span class="p">);</span>
-<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="p">});</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">renderAuthResultPage</span><span class="p">,</span><span class="w"> </span><span class="nx">renderPasswordResetFormPage</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/activate&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">(</span><span class="nx">req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">activation</span><span class="p">.</span><span class="nx">activate</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">req</span><span class="p">.</span><span class="nx">query</span><span class="p">.</span><span class="nx">token</span><span class="p">)).</span><span class="nx">then</span><span class="p">(()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="kc">true</span><span class="p">).</span><span class="k">catch</span><span class="p">(()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="kc">false</span><span class="p">);</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="kr">type</span><span class="p">(</span><span class="s2">&quot;html&quot;</span><span class="p">).</span><span class="nx">send</span><span class="p">(</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">    </span><span class="nx">renderAuthResultPage</span><span class="p">({</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">      </span><span class="nx">ok</span><span class="p">,</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">      </span><span class="nx">title</span><span class="o">:</span><span class="w"> </span><span class="kt">ok</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s2">&quot;Conta ativada&quot;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Link inválido&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">      </span><span class="nx">message</span><span class="o">:</span><span class="w"> </span><span class="kt">ok</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s2">&quot;Você já pode entrar.&quot;</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;O link expirou ou já foi usado.&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">      </span><span class="p">...(</span><span class="nx">ok</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">cta</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">href</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;https://app/login&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">label</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;Entrar&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="p">{}),</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">    </span><span class="p">}),</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">  </span><span class="p">);</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="p">});</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/reset&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nx">req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="kr">type</span><span class="p">(</span><span class="s2">&quot;html&quot;</span><span class="p">).</span><span class="nx">send</span><span class="p">(</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="w">    </span><span class="nx">renderPasswordResetFormPage</span><span class="p">({</span><span class="w"> </span><span class="nx">action</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;/auth/password-reset/confirm&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">token</span><span class="o">:</span><span class="w"> </span><span class="kt">String</span><span class="p">(</span><span class="nx">req</span><span class="p">.</span><span class="nx">query</span><span class="p">.</span><span class="nx">token</span><span class="p">)</span><span class="w"> </span><span class="p">}),</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="w">  </span><span class="p">);</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="p">});</span>
 </code></pre></div>
 <p>Todos os valores interpolados são escapados (anti-XSS).</p>
+<p>O formulário pede senhas com pelo menos <code>DEFAULT_PASSWORD_MIN_LENGTH</code> (12) caracteres, o
+padrão dos serviços. Se você configurou outro <code>passwordMinLength</code>, passe o mesmo valor para
+a página:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">passwordMinLength</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">16</span><span class="p">;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">passwordReset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">PasswordResetService</span><span class="p">({</span><span class="w"> </span><span class="nx">store</span><span class="p">,</span><span class="w"> </span><span class="nx">password</span><span class="p">,</span><span class="w"> </span><span class="nx">passwordMinLength</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="nx">renderPasswordResetFormPage</span><span class="p">({</span><span class="w"> </span><span class="nx">action</span><span class="p">,</span><span class="w"> </span><span class="nx">token</span><span class="p">,</span><span class="w"> </span><span class="nx">passwordMinLength</span><span class="w"> </span><span class="p">});</span>
+</code></pre></div>
 <h2 id="recapitulando">Recapitulando<a class="headerlink" href="#recapitulando" title="Permanent link">&para;</a></h2>
 <p><code>UserStore</code> desacopla a auth do banco; <code>UserAuthService</code> cuida de hashing e
 tokens; o middleware protege rotas por role; os serviços de MFA/ativação/reset

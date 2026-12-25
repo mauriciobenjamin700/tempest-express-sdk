@@ -1073,6 +1073,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cnpj-com-letras" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CNPJ com letras
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#campos-zod" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1577,6 +1588,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cnpj-com-letras" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CNPJ com letras
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#campos-zod" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1648,26 +1670,43 @@ brasileiras: CPF, CNPJ, CEP, telefone e UF/cidades.</p>
 <p>Disponíveis: <code>isValidCpf</code>, <code>isValidCnpj</code>, <code>isValidCpfCnpj</code>, <code>isValidCep</code>,
 <code>isValidPhoneBr</code>, mais os <code>normalize*</code> correspondentes (que lançam em entrada
 inválida).</p>
-<h2 id="campos-zod">Campos Zod<a class="headerlink" href="#campos-zod" title="Permanent link">&para;</a></h2>
-<p>Cada documento tem um campo Zod que valida <strong>e</strong> normaliza para dígitos:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">cpfField</span><span class="p">,</span><span class="w"> </span><span class="nx">phoneBrField</span><span class="p">,</span><span class="w"> </span><span class="nx">ufField</span><span class="p">,</span><span class="w"> </span><span class="nx">z</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<h2 id="cnpj-com-letras">CNPJ com letras<a class="headerlink" href="#cnpj-com-letras" title="Permanent link">&para;</a></h2>
+<p>Desde julho de 2026 a Receita Federal emite CNPJs com letras nas doze primeiras posições.
+Os dois dígitos verificadores continuam sendo números. Nada muda no seu código, as mesmas
+funções leem os dois:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">isValidCnpj</span><span class="p">,</span><span class="w"> </span><span class="nx">normalizeCnpj</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">customerSchema</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">z</span><span class="p">.</span><span class="nx">object</span><span class="p">({</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="nx">cpf</span><span class="o">:</span><span class="w"> </span><span class="kt">cpfField</span><span class="p">,</span><span class="w"> </span><span class="c1">// &quot;529.982.247-25&quot; → &quot;52998224725&quot;</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="nx">phone</span><span class="o">:</span><span class="w"> </span><span class="kt">phoneBrField</span><span class="p">,</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span><span class="nx">uf</span><span class="o">:</span><span class="w"> </span><span class="kt">ufField</span><span class="p">,</span><span class="w"> </span><span class="c1">// &quot;sp&quot; → &quot;SP&quot;</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">});</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="nx">customerSchema</span><span class="p">.</span><span class="nx">parse</span><span class="p">({</span><span class="w"> </span><span class="nx">cpf</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;529.982.247-25&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">phone</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;(11) 99999-8888&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">uf</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;sp&quot;</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nx">isValidCnpj</span><span class="p">(</span><span class="s2">&quot;11.222.333/0001-81&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// true</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="nx">isValidCnpj</span><span class="p">(</span><span class="s2">&quot;12.ABC.345/01DE-35&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// true</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="nx">normalizeCnpj</span><span class="p">(</span><span class="s2">&quot;12.abc.345/01de-35&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// &quot;12ABC34501DE35&quot;</span>
+</code></pre></div>
+<p>A forma normalizada fica sempre em maiúsculas e sem máscara, então a mesma empresa nunca
+aparece no banco escrita de dois jeitos.</p>
+<div class="admonition tip">
+<p class="admonition-title">Guarde como texto</p>
+<p>Use <code>column.varchar(14)</code>. Uma coluna numérica, ou o <code>onlyDigits</code>, perde as letras.</p>
+</div>
+<h2 id="campos-zod">Campos Zod<a class="headerlink" href="#campos-zod" title="Permanent link">&para;</a></h2>
+<p>Cada documento tem um campo Zod que valida <strong>e</strong> normaliza, tirando a máscara:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">cnpjField</span><span class="p">,</span><span class="w"> </span><span class="nx">cpfField</span><span class="p">,</span><span class="w"> </span><span class="nx">phoneBrField</span><span class="p">,</span><span class="w"> </span><span class="nx">ufField</span><span class="p">,</span><span class="w"> </span><span class="nx">z</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">customerSchema</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">z</span><span class="p">.</span><span class="nx">object</span><span class="p">({</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="nx">cpf</span><span class="o">:</span><span class="w"> </span><span class="kt">cpfField</span><span class="p">,</span><span class="w"> </span><span class="c1">// &quot;529.982.247-25&quot; → &quot;52998224725&quot;</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span><span class="nx">cnpj</span><span class="o">:</span><span class="w"> </span><span class="kt">cnpjField.optional</span><span class="p">(),</span><span class="w"> </span><span class="c1">// &quot;12.abc.345/01de-35&quot; → &quot;12ABC34501DE35&quot;</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span><span class="nx">phone</span><span class="o">:</span><span class="w"> </span><span class="kt">phoneBrField</span><span class="p">,</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="nx">uf</span><span class="o">:</span><span class="w"> </span><span class="kt">ufField</span><span class="p">,</span><span class="w"> </span><span class="c1">// &quot;sp&quot; → &quot;SP&quot;</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">});</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="nx">customerSchema</span><span class="p">.</span><span class="nx">parse</span><span class="p">({</span><span class="w"> </span><span class="nx">cpf</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;529.982.247-25&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">phone</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;(11) 99999-8888&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">uf</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;sp&quot;</span><span class="w"> </span><span class="p">});</span>
 </code></pre></div>
 <p>Um valor inválido lança <code>ZodError</code>, que o handler de erro transforma em <strong>422</strong>.</p>
 <h2 id="estados-e-cidades">Estados e cidades<a class="headerlink" href="#estados-e-cidades" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">listStates</span><span class="p">,</span><span class="w"> </span><span class="nx">getState</span><span class="p">,</span><span class="w"> </span><span class="nx">isValidCity</span><span class="p">,</span><span class="w"> </span><span class="nx">statesByRegion</span><span class="p">,</span><span class="w"> </span><span class="nx">Region</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nx">listStates</span><span class="p">().</span><span class="nx">length</span><span class="p">;</span><span class="w"> </span><span class="c1">// 27</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="nx">getState</span><span class="p">(</span><span class="s2">&quot;SP&quot;</span><span class="p">)</span><span class="o">?</span><span class="p">.</span><span class="nx">name</span><span class="p">;</span><span class="w"> </span><span class="c1">// &quot;São Paulo&quot;</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nx">isValidCity</span><span class="p">(</span><span class="s2">&quot;são paulo&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;SP&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// true (ignora acento e caixa)</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="nx">statesByRegion</span><span class="p">(</span><span class="nx">Region</span><span class="p">.</span><span class="nx">SOUTH</span><span class="p">).</span><span class="nx">map</span><span class="p">((</span><span class="nx">s</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">s</span><span class="p">.</span><span class="nx">uf</span><span class="p">);</span><span class="w"> </span><span class="c1">// [&quot;PR&quot;, &quot;RS&quot;, &quot;SC&quot;]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">listStates</span><span class="p">,</span><span class="w"> </span><span class="nx">getState</span><span class="p">,</span><span class="w"> </span><span class="nx">isValidCity</span><span class="p">,</span><span class="w"> </span><span class="nx">statesByRegion</span><span class="p">,</span><span class="w"> </span><span class="nx">Region</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="nx">listStates</span><span class="p">().</span><span class="nx">length</span><span class="p">;</span><span class="w"> </span><span class="c1">// 27</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nx">getState</span><span class="p">(</span><span class="s2">&quot;SP&quot;</span><span class="p">)</span><span class="o">?</span><span class="p">.</span><span class="nx">name</span><span class="p">;</span><span class="w"> </span><span class="c1">// &quot;São Paulo&quot;</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="nx">isValidCity</span><span class="p">(</span><span class="s2">&quot;são paulo&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;SP&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// true (ignora acento e caixa)</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="nx">statesByRegion</span><span class="p">(</span><span class="nx">Region</span><span class="p">.</span><span class="nx">SOUTH</span><span class="p">).</span><span class="nx">map</span><span class="p">((</span><span class="nx">s</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">s</span><span class="p">.</span><span class="nx">uf</span><span class="p">);</span><span class="w"> </span><span class="c1">// [&quot;PR&quot;, &quot;RS&quot;, &quot;SC&quot;]</span>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Dataset offline</p>

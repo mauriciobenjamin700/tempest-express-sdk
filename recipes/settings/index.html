@@ -874,6 +874,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="1. O básico: base + loadSettings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#variavel-vazia-e-variavel-ausente" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variável vazia é variável ausente
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1613,6 +1630,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="1. O básico: base + loadSettings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#variavel-vazia-e-variavel-ausente" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variável vazia é variável ausente
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1734,6 +1768,45 @@ parse de <code>process.env</code>, aplica os defaults e <strong>congela</strong>
 </code></pre></div>
 <p>Um valor ausente cai no default; um valor malformado (porta não-numérica, enum
 inválido) lança <code>ZodError</code> no boot — falha cedo, não em produção. ✅</p>
+<div class="admonition tip">
+<p class="admonition-title">Usando um arquivo <code>.env</code></p>
+<p>O <code>loadSettings</code> lê o ambiente, não arquivos. Carregue o arquivo uma linha antes, como
+faz o projeto gerado pelo CLI:
+<code>if (existsSync(".env")) process.loadEnvFile(".env");</code></p>
+</div>
+<h3 id="variavel-vazia-e-variavel-ausente">Variável vazia é variável ausente<a class="headerlink" href="#variavel-vazia-e-variavel-ausente" title="Permanent link">&para;</a></h3>
+<p><code>PORT=</code> no <code>.env</code>, ou uma variável não definida que o Docker Compose repassa, chega como
+texto vazio. O <code>loadSettings</code> trata isso como ausente, para qualquer tipo:</p>
+<table>
+<thead>
+<tr>
+<th>Campo</th>
+<th><code>CAMPO=</code> vira</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Com default (<code>PORT</code>, <code>HOST</code>, <code>LOG_DIR</code>…)</td>
+<td>O default.</td>
+</tr>
+<tr>
+<td><code>JWT_SECRET</code>, <code>MINIO_ACCESS_KEY</code>, <code>MINIO_SECRET_KEY</code>, <code>DATABASE_URL</code></td>
+<td>Erro ao subir, em qualquer ambiente.</td>
+</tr>
+<tr>
+<td><code>.optional()</code></td>
+<td><code>undefined</code>.</td>
+</tr>
+<tr>
+<td>Obrigatório de outro tipo (<code>z.coerce.number()</code>)</td>
+<td><code>ZodError</code> no boot.</td>
+</tr>
+<tr>
+<td>Obrigatório de texto (<code>z.string()</code>)</td>
+<td><code>""</code> — use <code>z.string().min(1)</code> para recusar.</td>
+</tr>
+</tbody>
+</table>
 <hr />
 <h2 id="2-compondo-fragmentos-por-dominio">2. Compondo fragmentos por domínio<a class="headerlink" href="#2-compondo-fragmentos-por-dominio" title="Permanent link">&para;</a></h2>
 <p>Cada dependência tem um fragmento. Espalhe (<code>...</code>) os que a service usa dentro de
@@ -1785,7 +1858,7 @@ um único <code>z.object</code>:</p>
 </tr>
 <tr>
 <td><code>corsSettingsShape</code></td>
-<td><code>CORS_ORIGINS</code> (CSV)</td>
+<td><code>CORS_ORIGINS</code> (CSV, vazio por default)</td>
 <td>CORS.</td>
 </tr>
 <tr>
@@ -1846,7 +1919,7 @@ um único <code>z.object</code>:</p>
 <tr>
 <td><code>webSocketSettingsShape</code></td>
 <td><code>WS_*</code></td>
-<td>Tuning do hub WebSocket.</td>
+<td>Limites e heartbeat do WebSocket (<a href="../realtime/">como usar</a>).</td>
 </tr>
 </tbody>
 </table>
@@ -1910,6 +1983,17 @@ os filtros de query, para as duas nunca divergirem.</p>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="nx">schema</span><span class="p">.</span><span class="nx">parse</span><span class="p">({}).</span><span class="nx">TAGS</span><span class="p">;</span><span class="w">                     </span><span class="c1">// [&quot;a&quot;, &quot;b&quot;]</span>
 </code></pre></div>
 <p>É o mesmo mecanismo do <code>CORS_ORIGINS</code> e dos <code>UPLOAD_ALLOWED_*</code>.</p>
+<div class="admonition tip">
+<p class="admonition-title">Lista vazia quando existe default</p>
+<p><code>TAGS=</code> é ausente, então cai no default. Para dizer "nenhum", escreva só a vírgula:
+<code>TAGS=,</code> vira <code>[]</code>.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">O CORS começa fechado</p>
+<p>Sem <code>CORS_ORIGINS</code>, ou com ela vazia, nenhuma página de outra origem lê as respostas.
+Diga as origens (<code>CORS_ORIGINS=https://app.example.com</code>), ou use <code>*</code> numa API que já é
+pública.</p>
+</div>
 <hr />
 <h2 id="4-uma-service-completa">4. Uma service completa<a class="headerlink" href="#4-uma-service-completa" title="Permanent link">&para;</a></h2>
 <p>Injete o objeto <code>settings</code> onde precisar — ele é imutável, então pode virar um
@@ -1943,9 +2027,12 @@ singleton do módulo:</p>
 <a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="p">});</span>
 </code></pre></div>
 <div class="admonition warning">
-<p class="admonition-title">Troque os segredos default</p>
-<p><code>JWT_SECRET</code> e as chaves VAPID vêm com placeholders só para o app subir em
-dev. Em produção, defina-os via ambiente — nunca comite segredos reais.</p>
+<p class="admonition-title">Em produção, segredo público impede a subida</p>
+<p><code>JWT_SECRET</code>, <code>MINIO_ACCESS_KEY</code> e <code>MINIO_SECRET_KEY</code> têm um valor padrão para o app
+subir na sua máquina sem configurar nada. Esse valor está publicado no pacote: quem o
+lê consegue assinar um token de qualquer usuário. Com <code>NODE_ENV=production</code>, o
+<code>loadSettings</code> lança e diz quais variáveis faltam trocar; fora de produção, só registra
+um aviso no log. Defina <code>NODE_ENV=production</code> no ambiente do servidor.</p>
 </div>
 <hr />
 <h2 id="recapitulando">Recapitulando<a class="headerlink" href="#recapitulando" title="Permanent link">&para;</a></h2>
@@ -1956,7 +2043,8 @@ dev. Em produção, defina-os via ambiente — nunca comite segredos reais.</p>
   defaults do <code>tempest-fastapi-sdk</code>.</li>
 <li><code>envBoolean</code> (o mesmo helper que o <code>looseBoolean</code>) corrige o parse de
   booleanos e recusa token desconhecido; <code>envList</code> transforma CSV em lista.</li>
-<li>Um valor inválido falha <strong>no boot</strong>, não em produção. 🚀</li>
+<li>Uma variável vazia conta como ausente; um valor inválido falha <strong>no boot</strong>, não em
+  produção. 🚀</li>
 </ul>
 
 

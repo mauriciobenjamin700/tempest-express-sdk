@@ -1674,6 +1674,8 @@ plus a ready inbound-webhook receiver.</p>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="k">await</span><span class="w"> </span><span class="nx">wa</span><span class="p">.</span><span class="nx">checkNumber</span><span class="p">(</span><span class="s2">&quot;5511999999999&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// true/false</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="k">await</span><span class="w"> </span><span class="nx">wa</span><span class="p">.</span><span class="nx">status</span><span class="p">();</span><span class="w">                      </span><span class="c1">// &quot;connected&quot; | &quot;connecting&quot; | &quot;disconnected&quot;</span>
 </code></pre></div>
+<p><code>checkNumber</code> returns <code>false</code> only when the gateway says the number does not exist. With a
+wrong key or a closed session it throws, so you do not mark good customers as invalid.</p>
 <div class="admonition info">
 <p class="admonition-title">Optional peer for real-time</p>
 <p>Sending (REST) uses the built-in <code>HTTPClient</code> — no dependency. Receiving
@@ -1689,6 +1691,23 @@ over <code>/ws</code> requires the <code>ws</code> peer:
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1">// later:</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">await</span><span class="w"> </span><span class="nx">unsubscribe</span><span class="p">();</span>
 </code></pre></div>
+<p><code>onMessage</code> resolves once the connection opens, and rejects if the first one does not
+(gateway down, wrong key). From then on the subscription takes care of itself until you
+call <code>unsubscribe()</code>:</p>
+<ul>
+<li>a lost connection (a gateway deploy, for instance) is restored with growing waits, from
+  <code>reconnectDelayMs</code> (1000) up to 30 seconds, and the log says so;</li>
+<li>a connection that dies without closing (the machine went down, the network vanished) is
+  noticed by a ping every <code>pingIntervalMs</code> (30000): with no answer by the next one, it is
+  cut and restored;</li>
+<li>a handler that throws goes to the log, with the message id, and the next ones keep
+  arriving.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">A missed message does not come back</p>
+<p>What arrives while the connection is down is not sent again. When no message can be
+lost, receive them by webhook.</p>
+</div>
 <h2 id="receiving-via-webhook">Receiving via webhook<a class="headerlink" href="#receiving-via-webhook" title="Permanent link">&para;</a></h2>
 <p>If <code>zap-api</code> has <code>WEBHOOK_URL</code> pointing at your service, mount the receiver — it
 validates <code>x-api-key</code> and delivers a typed <code>InboundMessage</code>.</p>
@@ -1708,7 +1727,9 @@ validates <code>x-api-key</code> and delivers a typed <code>InboundMessage</code
 <a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">  </span><span class="p">},</span>
 <a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="p">});</span>
 </code></pre></div>
-<p>Wrong key → <strong>401</strong> in the canonical envelope; invalid payload → <strong>422</strong>.</p>
+<p>Wrong key → <strong>401</strong> in the canonical envelope; invalid payload → <strong>422</strong>. An empty <code>apiKey</code>
+(the environment variable nobody set) throws at boot instead of opening the endpoint; in
+development, to accept messages without a key, leave the option out.</p>
 <h2 id="the-messagingprovider-contract">The <code>MessagingProvider</code> contract<a class="headerlink" href="#the-messagingprovider-contract" title="Permanent link">&para;</a></h2>
 <p><code>WhatsAppProvider</code> implements <code>MessagingProvider</code> (<code>sendText</code>, <code>sendMedia</code>,
 <code>checkNumber</code>, <code>status</code>, <code>onMessage</code>). Program against the interface to swap

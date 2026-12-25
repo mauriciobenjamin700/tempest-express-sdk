@@ -1692,6 +1692,18 @@ chamadas.</p>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="nx">res</span><span class="p">.</span><span class="nx">setHeader</span><span class="p">(</span><span class="s2">&quot;Content-Disposition&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">buildContentDisposition</span><span class="p">(</span><span class="s2">&quot;relatório.pdf&quot;</span><span class="p">));</span>
 <a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="nx">res</span><span class="p">.</span><span class="nx">send</span><span class="p">(</span><span class="k">await</span><span class="w"> </span><span class="nx">storage</span><span class="p">.</span><span class="nx">read</span><span class="p">(</span><span class="s2">&quot;docs/relatorio.pdf&quot;</span><span class="p">));</span>
 </code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">A chave não sai da raiz</p>
+<p><code>save</code>, <code>read</code> e <code>delete</code> recusam, com <code>ValidationException</code> (<code>422</code>), a chave
+que sai de <code>root</code>: <code>..</code>, byte nulo ou link simbólico que aponta para fora. Uma
+chave que começa com <code>/</code> começa na raiz. Se você liga uma pasta da raiz a outro disco com um link,
+monte o disco ali em vez de usar o link.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title"><code>url()</code> já vem codificada</p>
+<p><code>storage.url("docs/nota #1.pdf")</code> devolve <code>/docs/nota%20%231.pdf</code>, nos dois
+backends. Passe a chave como ela é; codificar antes codifica duas vezes.</p>
+</div>
 <h3 id="s3-minio">S3 / MinIO<a class="headerlink" href="#s3-minio" title="Permanent link">&para;</a></h3>
 <p><code>S3UploadStorage</code> implementa a mesma interface sobre o cliente <code>minio</code> (peer
 opcional — <code>npm i minio</code>), carregado sob demanda. Troque o backend sem mudar o

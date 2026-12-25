@@ -1137,6 +1137,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Fila (broker)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#quando-o-broker-cai" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quando o broker cai
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mensagens-que-falham" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mensagens que falham
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#quantas-por-vez" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quantas por vez
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1585,6 +1624,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Fila (broker)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#quando-o-broker-cai" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quando o broker cai
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mensagens-que-falham" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mensagens que falham
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#quantas-por-vez" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quantas por vez
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1654,6 +1732,36 @@ injetado). O helper <code>cached</code> faz memoization read-through.</p>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="k">await</span><span class="w"> </span><span class="nx">client</span><span class="p">.</span><span class="nx">connect</span><span class="p">();</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="kd">const</span><span class="w"> </span><span class="nx">cache</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">RedisCacheManager</span><span class="p">(</span><span class="nx">client</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;myapp:&quot;</span><span class="p">);</span>
 </code></pre></div>
+<div class="admonition tip">
+<p class="admonition-title">Sempre dê um prefixo</p>
+<p>Com prefixo, <code>cache.clear()</code> remove só as chaves que começam com ele, então sessões e
+filas no mesmo Redis ficam. Sem prefixo, ele esvazia o banco inteiro.</p>
+</div>
+<p>O que o <code>cached</code> guarda:</p>
+<table>
+<thead>
+<tr>
+<th>A função devolve</th>
+<th>Na próxima chamada</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Um valor, inclusive <code>null</code></td>
+<td>Servido do cache. "Esse usuário não existe" também é resposta.</td>
+</tr>
+<tr>
+<td><code>undefined</code></td>
+<td>A função roda de novo: JSON não tem <code>undefined</code> para trazer de volta.</td>
+</tr>
+<tr>
+<td>Lança um erro</td>
+<td>A função roda de novo: erro nunca é guardado.</td>
+</tr>
+</tbody>
+</table>
+<p>Se um registro pode ser criado logo depois de você procurar por ele, use um <code>ttlSeconds</code>
+curto, ou chame <code>cache.delete(key)</code> ao criá-lo.</p>
 <h2 id="fila-broker">Fila (broker)<a class="headerlink" href="#fila-broker" title="Permanent link">&para;</a></h2>
 <p><code>MemoryBroker</code> para dev/testes; <code>RabbitBroker</code> para produção (peer <code>amqplib</code>).</p>
 <div class="admonition info">
@@ -1668,20 +1776,87 @@ injetado). O helper <code>cached</code> faz memoization read-through.</p>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="s2">&quot;enviar email&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">msg</span><span class="p">);</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">});</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="k">await</span><span class="w"> </span><span class="nx">broker</span><span class="p">.</span><span class="nx">publish</span><span class="p">(</span><span class="s2">&quot;emails&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">to</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;ana@example.com&quot;</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="c1">// no shutdown:</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="k">await</span><span class="w"> </span><span class="nx">broker</span><span class="p">.</span><span class="nx">close</span><span class="p">();</span><span class="w"> </span><span class="c1">// espera os handlers em execução e desconecta</span>
+</code></pre></div>
+<p>O <code>publish</code> resolve quando o RabbitMQ <strong>confirma</strong> que tem a mensagem, e rejeita quando
+ele não pôde recebê-la.</p>
+<p>Os assinantes de uma fila <strong>dividem</strong> o trabalho: cada mensagem vai para um deles, em
+rodízio, nos dois brokers. É assim que você adiciona workers. Quando duas partes do sistema
+precisam da mesma mensagem, publique em uma fila para cada:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">await</span><span class="w"> </span><span class="nx">broker</span><span class="p">.</span><span class="nx">publish</span><span class="p">(</span><span class="s2">&quot;orders.email&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">order</span><span class="p">);</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">await</span><span class="w"> </span><span class="nx">broker</span><span class="p">.</span><span class="nx">publish</span><span class="p">(</span><span class="s2">&quot;orders.invoice&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">order</span><span class="p">);</span>
+</code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">O <code>MemoryBroker</code> não guarda mensagens</p>
+<p>Se ninguém assina a fila, o RabbitMQ guarda a mensagem para depois, e o <code>MemoryBroker</code>
+descarta. Assine antes de publicar.</p>
+</div>
+<h3 id="quando-o-broker-cai">Quando o broker cai<a class="headerlink" href="#quando-o-broker-cai" title="Permanent link">&para;</a></h3>
+<p>Você não precisa escrever código de reconexão. Quando a conexão cai:</p>
+<ul>
+<li>cada assinatura volta sozinha, tentando de novo após 0,5s, 1s, 2s… até 30s;</li>
+<li>o <code>publish</code> rejeita enquanto o broker está fora, então você decide o que fazer com a
+  mensagem, e volta a funcionar assim que o broker voltar;</li>
+<li>a mensagem cujo handler estava rodando é entregue de novo.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Um handler pode ver a mesma mensagem duas vezes</p>
+<p>O RabbitMQ entrega de novo o que não foi confirmado antes da queda da conexão. Faça
+o handler ser seguro de repetir: uma checagem de "já enviei?" ou um upsert.</p>
+</div>
+<h3 id="mensagens-que-falham">Mensagens que falham<a class="headerlink" href="#mensagens-que-falham" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>O que aconteceu</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>O handler terminou</td>
+<td>Confirmada (ack).</td>
+</tr>
+<tr>
+<td>O handler lançou ou rejeitou</td>
+<td>Vai para o log como erro e é rejeitada, <strong>sem</strong> voltar para a fila.</td>
+</tr>
+<tr>
+<td>A mensagem não é JSON</td>
+<td>Igual: log e rejeição.</td>
+</tr>
+</tbody>
+</table>
+<p>Não voltar é proposital: uma mensagem que sempre falha voltaria para sempre. Para
+guardar essas mensagens, dê à fila uma dead-letter exchange com uma policy do RabbitMQ.
+O <code>MemoryBroker</code> faz o mesmo com um handler que falha: registra no log, e o <code>publish</code>
+resolve normalmente.</p>
+<h3 id="quantas-por-vez">Quantas por vez<a class="headerlink" href="#quantas-por-vez" title="Permanent link">&para;</a></h3>
+<p>Uma assinatura processa no máximo <code>prefetch</code> mensagens ao mesmo tempo (10 por padrão).
+As outras esperam na fila, onde outro worker pode pegá-las.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">broker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">RabbitBroker</span><span class="p">({</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nx">url</span><span class="o">:</span><span class="w"> </span><span class="kt">settings.RABBITMQ_URL</span><span class="p">,</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nx">prefetch</span><span class="o">:</span><span class="w"> </span><span class="kt">settings.RABBITMQ_PREFETCH_COUNT</span><span class="p">,</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="p">});</span>
 </code></pre></div>
 <h2 id="tarefas-em-background">Tarefas em background<a class="headerlink" href="#tarefas-em-background" title="Permanent link">&para;</a></h2>
 <p><code>TaskManager</code> registra handlers por nome e processa o que for enfileirado.
 Roda sobre qualquer <code>BrokerManager</code> (default <code>MemoryBroker</code>).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">RabbitBroker</span><span class="p">,</span><span class="w"> </span><span class="nx">TaskManager</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">tasks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">TaskManager</span><span class="p">({</span><span class="w"> </span><span class="nx">broker</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">RabbitBroker</span><span class="p">({</span><span class="w"> </span><span class="nx">url</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;amqp://localhost&quot;</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nx">tasks</span><span class="p">.</span><span class="nx">register</span><span class="o">&lt;</span><span class="p">{</span><span class="w"> </span><span class="nx">userId</span><span class="o">:</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="p">}</span><span class="o">&gt;</span><span class="p">(</span><span class="s2">&quot;welcome-email&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">(</span><span class="nx">p</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">sendWelcome</span><span class="p">(</span><span class="nx">p</span><span class="p">.</span><span class="nx">userId</span><span class="p">);</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">});</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="k">await</span><span class="w"> </span><span class="nx">tasks</span><span class="p">.</span><span class="nx">start</span><span class="p">();</span><span class="w">              </span><span class="c1">// inicia o worker (consome a fila)</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="k">await</span><span class="w"> </span><span class="nx">tasks</span><span class="p">.</span><span class="nx">enqueue</span><span class="p">(</span><span class="s2">&quot;welcome-email&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">userId</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;123&quot;</span><span class="w"> </span><span class="p">});</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">RabbitBroker</span><span class="p">,</span><span class="w"> </span><span class="nx">TaskManager</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">tasks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">TaskManager</span><span class="p">({</span><span class="w"> </span><span class="nx">broker</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">RabbitBroker</span><span class="p">({</span><span class="w"> </span><span class="nx">url</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;amqp://localhost&quot;</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="nx">tasks</span><span class="p">.</span><span class="nx">register</span><span class="o">&lt;</span><span class="p">{</span><span class="w"> </span><span class="nx">userId</span><span class="o">:</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="p">}</span><span class="o">&gt;</span><span class="p">(</span><span class="s2">&quot;welcome-email&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">(</span><span class="nx">p</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">sendWelcome</span><span class="p">(</span><span class="nx">p</span><span class="p">.</span><span class="nx">userId</span><span class="p">);</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="p">});</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="k">await</span><span class="w"> </span><span class="nx">tasks</span><span class="p">.</span><span class="nx">start</span><span class="p">();</span><span class="w">              </span><span class="c1">// inicia o worker (consome a fila)</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="k">await</span><span class="w"> </span><span class="nx">tasks</span><span class="p">.</span><span class="nx">enqueue</span><span class="p">(</span><span class="s2">&quot;welcome-email&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">userId</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;123&quot;</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="c1">// no shutdown: nenhuma tarefa começa depois disto, e as que estão rodando terminam</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="k">await</span><span class="w"> </span><span class="nx">tasks</span><span class="p">.</span><span class="nx">stop</span><span class="p">();</span>
 </code></pre></div>
 <div class="admonition tip">
 <p class="admonition-title">Mesmo processo ou worker dedicado</p>
@@ -1690,7 +1865,8 @@ Roda sobre qualquer <code>BrokerManager</code> (default <code>MemoryBroker</code
 </div>
 <h2 id="recapitulando">Recapitulando<a class="headerlink" href="#recapitulando" title="Permanent link">&para;</a></h2>
 <p>Cache read-through (memory/redis), broker de mensagens (memory/rabbit) e fila de
-tarefas que reaproveita o broker — tudo com a mesma interface trocável.</p>
+tarefas que reaproveita o broker — tudo com a mesma interface trocável. O
+<code>RabbitBroker</code> reconecta sozinho, e <code>stop()</code>/<code>close()</code> esperam o que está rodando.</p>
 
 
 

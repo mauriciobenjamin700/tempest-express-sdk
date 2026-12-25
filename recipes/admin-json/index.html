@@ -1719,7 +1719,7 @@ os dois <code>use()</code> antes de montar o admin.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/admin/:resource</code></td>
-<td>Lista paginada (<code>?page=&amp;pageSize=</code> + filtros)</td>
+<td>Lista paginada (<code>?page=&amp;pageSize=</code> + filtros); até 1000 por página</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -1734,17 +1734,29 @@ os dois <code>use()</code> antes de montar o admin.</p>
 <tr>
 <td><code>PATCH</code></td>
 <td><code>/admin/:resource/:id</code></td>
-<td>Atualiza (valida <code>updateSchema</code>)</td>
+<td>Atualiza (valida <code>updateSchema</code>; 404 se não existir)</td>
 </tr>
 <tr>
 <td><code>DELETE</code></td>
 <td><code>/admin/:resource/:id</code></td>
-<td>Remove (204)</td>
+<td>Remove (204; 404 se não existir)</td>
 </tr>
 </tbody>
 </table>
 <p>Operação de escrita ausente no recurso → <strong>405</strong>; recurso desconhecido → <strong>404</strong>;
 payload inválido → <strong>422</strong>.</p>
+<p><code>PATCH</code> e <code>DELETE</code> chamam o <code>get</code> do recurso antes da escrita: <code>update</code> e <code>remove</code>
+não dizem se o registro existia, e uma exclusão que não excluiu nada não pode
+responder que deu certo.</p>
+<div class="admonition info">
+<p class="admonition-title">O que o banco recusa não é 500</p>
+<p>Registro que colide com outro (unique, chave estrangeira) responde <strong>409</strong>, e o
+que está errado por si só (<code>NOT NULL</code>, <code>CHECK</code>, texto longo demais, valor de
+outro tipo) responde <strong>422</strong>. O <code>detail</code> traz o motivo do driver, com a
+constraint e a coluna quando ele informa, e nunca o SQL nem os parâmetros: esses
+vão para o log do servidor. Id que não é valor do tipo da chave, como <code>abc</code> para
+um <code>uuid</code>, é <strong>404</strong>.</p>
+</div>
 <h2 id="recapitulando">Recapitulando<a class="headerlink" href="#recapitulando" title="Permanent link">&para;</a></h2>
 <p>Registre recursos (callbacks sobre seus services), monte um router guardado, e
 qualquer frontend renderiza o admin a partir da introspecção <code>_meta</code>.</p>

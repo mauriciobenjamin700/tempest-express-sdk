@@ -2271,7 +2271,42 @@ tipo da coluna — texto / textarea (string longa) / number / checkbox /
 <code>datetime-local</code> / date / time / <code>select</code> para enum / textarea JSON — com
 validação de obrigatórios e erro por campo re-renderizado no formulário.
 Escrita que o <strong>banco</strong> recusa (unique, FK, <code>NOT NULL</code>) volta pelo mesmo
-caminho: <code>400</code> com a mensagem no topo do form, nunca <code>500</code>.</p>
+caminho: <code>400</code> com a mensagem no topo do form, nunca <code>500</code>. Uma exclusão
+recusada, avulsa ou em massa, volta como aviso na página. Excluir uma linha
+que não existe mais é <code>404</code>, e a ação em massa informa quantas linhas de fato
+mudou.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">O que o operador lê quando o banco recusa</p>
+<p>O motivo do driver, em uma linha: <code>The database refused this order: duplicate
+key value violates unique constraint "order_reference_key" (reference)</code>. Ele
+traz o nome da constraint e da coluna quando o driver informa, e nunca o SQL
+nem os parâmetros, nos formulários, nos avisos, nos inlines e no relatório do
+import. O erro completo, com o statement, vai para o log do servidor como
+<code>Admin write refused</code>.</p>
+<p>Erro que o seu código lança num hook ou num repository aparece com as suas
+palavras: <code>throw new ConflictException({ message: "Referência já em uso" })</code>.</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">O que um save grava</p>
+<ul>
+<li><strong>Só o que mudou.</strong> Campo que volta do jeito que foi mostrado fica fora do
+  update. Salvar um formulário sem mexer não grava nada, e um controle que
+  não consegue mostrar o valor inteiro — os segundos de um datetime, um
+  booleano <code>NULL</code> — não o arredonda.</li>
+<li><strong>Data e hora são em UTC</strong>, e o rótulo diz isso: <code>Starts At (UTC)</code>. Texto
+  sem fuso é lido como UTC, onde quer que o servidor rode.</li>
+<li><strong>Campo vazio é <code>NULL</code></strong> na coluna que aceita. Na coluna <code>NOT NULL</code> com
+  default que o banco preenche (<code>now()</code>), o formulário de criação deixa a
+  coluna de fora; um default que o formulário mostrou, se for apagado, é
+  pedido de novo.</li>
+<li>Colunas <strong>JSON e array</strong> são editadas como texto JSON, e as <strong>binárias</strong>
+  como base64. Uma string JSON mantém as aspas: <code>"texto"</code>.</li>
+<li><strong>A chave primária</strong>, seja qual for o nome dela, é digitada no formulário de
+  criação quando o banco não a numera, e não é campo na edição. Com um
+  <code>identityField</code> diferente de <code>id</code>, o valor vai codificado na URL, então a
+  chave pode ter <code>/</code>, <code>?</code> ou <code>#</code>.</li>
+</ul>
 </div>
 <h2 id="4-segundo-fator-opcional">4. Segundo fator (opcional)<a class="headerlink" href="#4-segundo-fator-opcional" title="Permanent link">&para;</a></h2>
 <p>Um principal que habilitou TOTP passa por <code>/admin/mfa</code> depois da senha — o
@@ -2427,12 +2462,26 @@ mesma busca, mesmos filtros, mesma ordenação, mesmas colunas do <code>listDisp
 <p>O CSV segue RFC 4180 (aspas duplicadas, campo entre aspas quando tem vírgula,
 aspas ou quebra de linha) e o JSON é um array de objetos coluna→valor. <code>Date</code>
 vira ISO, <code>bigint</code> vira string decimal, binário vira base64.</p>
+<div class="admonition info">
+<p class="admonition-title">Texto com cara de fórmula sai com um apóstrofo</p>
+<p>A planilha executa a célula que começa com <code>=</code>, <code>+</code>, <code>-</code> ou <code>@</code>, então quem
+consegue gravar um nome na tabela conseguiria rodar uma fórmula na máquina do
+operador que abre o arquivo. No CSV, o texto que começa com um desses
+caracteres, com tab ou com retorno de carro ganha um <code>'</code> na frente, que é como
+a planilha marca a célula como texto. Coluna numérica não muda, e o JSON traz
+o valor como está gravado. O import do admin remove o <code>'</code> de volta; um script
+seu que leia o CSV precisa fazer o mesmo, ou ler o JSON.</p>
+</div>
 <div class="admonition danger">
 <p class="admonition-title">O teto existe por um motivo</p>
 <p>Export é varredura de tabela inteira transmitida para um navegador.
 <code>makeAdminRouter(site, { exportMaxRows: 5000 })</code> limita quantas linhas saem
 (default <code>5000</code>) — é o que impede um clique curioso numa tabela grande de
 virar incidente. Suba o teto conscientemente.</p>
+<p>As linhas são lidas e enviadas de 500 em 500, então a memória do processo não
+cresce com o arquivo. Se o banco cair no meio, o download falha em vez de
+terminar pela metade parecendo completo. No MySQL, ordenar por coluna <code>real</code>,
+<code>enum</code> ou <code>bigint</code> lê tudo de uma vez, até o teto.</p>
 </div>
 <h2 id="8-select-de-chave-estrangeira">8. Select de chave estrangeira<a class="headerlink" href="#8-select-de-chave-estrangeira" title="Permanent link">&para;</a></h2>
 <p>Uma coluna FK cujo model de destino está <strong>registrado no mesmo site</strong> vira um
@@ -2450,9 +2499,11 @@ admin referenciado; sem ele, de <code>name</code> / <code>title</code> / <code>e
 <a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span><span class="ow">new</span><span class="w"> </span><span class="nx">AdminModel</span><span class="p">({</span><span class="w"> </span><span class="nx">model</span><span class="o">:</span><span class="w"> </span><span class="kt">OrderModel</span><span class="p">,</span><span class="w"> </span><span class="nx">listFilter</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;userId&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}),</span>
 <a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="p">);</span>
 </code></pre></div>
-<p>FK para tabela <strong>não registrada</strong> continua input de texto — um dropdown vazio
-seria pior que o campo cru. As opções são limitadas a 1000 linhas; acima disso
-a tabela de destino pede um campo de busca, não uma lista.</p>
+<p>FK para tabela <strong>não registrada</strong>, ou que o operador não pode ver (seção 9),
+continua input de texto — um dropdown vazio seria pior que o campo cru.</p>
+<p>As opções vêm na ordem do rótulo e param nas 1000 primeiras. Quando há mais, a
+lista termina com <code>Only the first 1000 are listed.</code>, e a tabela de destino pede um
+campo de busca (seção 15), não uma lista.</p>
 <h2 id="9-controle-de-acesso-por-papel">9. Controle de acesso por papel<a class="headerlink" href="#9-controle-de-acesso-por-papel" title="Permanent link">&para;</a></h2>
 <p>Por padrão todo operador que entra (<code>isAdmin</code>) faz tudo que as flags do
 <code>AdminModel</code> permitem. Para restringir um principal a um subconjunto de models
@@ -2476,6 +2527,21 @@ precisam permitir. E o painel não mostra porta que responde erro — model sem
 <code>VIEW</code> some da sidebar e do dashboard, ação sem permissão some do dropdown de
 massa, e os botões <strong>+ New</strong>, <strong>Edit</strong> e <strong>Delete</strong> só aparecem quando a
 política deixa.</p>
+<p>Vale também para as telas dos <strong>outros</strong> models. Model sem <code>VIEW</code> se comporta
+nelas como se não estivesse registrado: a FK que aponta para ele vira campo de
+texto simples, no formulário e no filtro, sem dropdown, sem autocomplete e sem
+rótulo; o inline e a timeline de auditoria dele não aparecem. Num inline editável,
+alterar uma linha exige <code>EDIT</code> no filho, adicionar exige <code>CREATE</code> e remover exige
+<code>DELETE</code>.</p>
+<div class="admonition danger">
+<p class="admonition-title">A política cobre models, e só models</p>
+<p>O <strong>SQL console</strong>, a página de <strong>logs</strong> e a de <strong>tasks</strong> não consultam a
+<code>accessPolicy</code>. Uma vez habilitados, qualquer operador que consegue entrar
+chega a eles, seja qual for o papel — e o console lê as tabelas dos models que
+você negou. Habilite-os só quando todo operador puder usá-los, ou monte um
+segundo <code>makeAdminRouter</code> com <code>prefix</code> próprio e um <code>authBackend</code> que só deixe
+entrar quem deve.</p>
+</div>
 <div class="admonition info">
 <p class="admonition-title">404 e 403 querem dizer coisas diferentes</p>
 <p>Flag desligada responde <strong>404</strong> — aquela view não existe neste painel.
@@ -2571,8 +2637,8 @@ todos os outros números da página.</p>
 <p>Clicar numa aba aplica <code>?lens=&lt;slug&gt;</code>. Os filtros da lens são <strong>ANDados</strong> com o
 que o operador digitou, então busca e filtros continuam funcionando por cima
 dela; a ordenação da lens vale até o operador clicar num cabeçalho de coluna. A
-aba <strong>All</strong> volta para a listagem sem preset, e o <code>lens</code> viaja nos links de
-paginação, ordenação e export.</p>
+aba <strong>All</strong> volta para a listagem sem preset, e o <code>lens</code> viaja no formulário de
+busca e filtros e nos links de paginação, ordenação e export.</p>
 <h2 id="13-upload-de-arquivo-e-imagem">13. Upload de arquivo e imagem<a class="headerlink" href="#13-upload-de-arquivo-e-imagem" title="Permanent link">&para;</a></h2>
 <p>Uma coluna String que guarda o caminho/chave de um arquivo pode virar <strong>input de
 upload</strong>. Liste-a em <code>uploadFields</code> e passe um <code>uploadStorage</code> — os backends que
@@ -2591,7 +2657,10 @@ o SDK já tem servem:</p>
 <li>O formulário vira <code>multipart/form-data</code> sozinho quando há campo de upload.</li>
 <li><strong>Create</strong>: arquivo obrigatório só quando a coluna é <code>NOT NULL</code> e sem default.</li>
 <li><strong>Edit</strong>: sem arquivo novo, mantém o atual (o form mostra <code>Current: …</code>); com
-  arquivo, substitui.</li>
+  arquivo, substitui na coluna. O arquivo anterior continua no storage: o painel
+  não tem como saber quem mais aponta para ele.</li>
+<li>O arquivo é gravado <strong>depois</strong> que o formulário valida. Se o banco recusar a
+  linha em seguida, o arquivo é removido: formulário rejeitado não deixa sobra.</li>
 <li>A coluna guarda a <strong>chave</strong> do storage (<code>&lt;slug&gt;/&lt;campo&gt;/&lt;uuid&gt;.&lt;ext&gt;</code>); use o
   <code>uploadStorage</code> depois para servir ou baixar.</li>
 </ul>
@@ -2606,8 +2675,8 @@ cauda longa de correção (boundary, transfer encoding, escape de filename):
 <div class="admonition danger">
 <p class="admonition-title">Teto de upload</p>
 <p><code>makeAdminRouter(site, { maxUploadBytes })</code> limita o tamanho aceito (default
-10 MB). Arquivo acima do teto volta como erro no formulário, sem escrever
-nada. O arquivo é bufferizado em memória — é o que um painel precisa (um
+10 MB), para cada arquivo e para cada campo de texto do mesmo formulário. O
+que passa do teto volta como erro no formulário, sem escrever nada. O arquivo é bufferizado em memória — é o que um painel precisa (um
 operador anexando um documento), não um caminho de ingestão em streaming.</p>
 </div>
 <div class="admonition warning">
@@ -2624,11 +2693,18 @@ linhas em massa a partir de um arquivo enviado:</p>
 <p>O arquivo é UTF-8 com header; colunas desconhecidas são ignoradas e as
 reconhecidas são as mesmas que o formulário edita. Cada linha passa pela mesma
 coerção e validação do formulário, e as que falham voltam numa tabela com o
-<strong>número da linha da planilha</strong> (começa em 2, porque a linha 1 é o header) e o
-motivo. As que passam são criadas — import parcial é resultado normal, não erro.</p>
+<strong>número da linha da planilha</strong> (começa em 2, porque a linha 1 é o header, e
+conta as linhas em branco, que são puladas) e o motivo. As que passam são criadas — import parcial é resultado normal, não erro.</p>
+<p>Um arquivo não diz nada sobre a coluna que ele não tem, então ela fica com o
+default. Célula vazia é <code>NULL</code>, ou o default na coluna que não aceita <code>NULL</code>. Em
+coluna booleana valem <code>true</code>/<code>yes</code>/<code>on</code>/<code>1</code> e <code>false</code>/<code>no</code>/<code>off</code>/<code>0</code>, em
+maiúsculas ou minúsculas; outra palavra é erro naquela linha, não "não".</p>
+<p>Um CSV exportado pelo admin volta no import com os mesmos valores, inclusive os
+textos que o export protegeu com um <code>'</code>.</p>
 <div class="admonition tip">
 <p class="admonition-title">O parser respeita a RFC 4180</p>
-<p>Campo entre aspas pode conter vírgula, quebra de linha e aspas duplicadas, e
+<p>Campo entre aspas pode conter vírgula, quebra de linha e aspas duplicadas, uma
+aspa que nunca fecha é erro com o número da linha em que ela abriu, e
 o BOM que o Excel escreve é removido — sem isso o primeiro nome de coluna
 nunca casaria. Import que estraga justamente as linhas que alguém teve o
 trabalho de escapar é pior que import nenhum.</p>
@@ -2681,10 +2757,14 @@ salvo num submit só que faz criação, edição e exclusão de uma vez.</p>
 <li>Formset editável exige o model filho <strong>registrado no mesmo site</strong> e com
   <code>canEdit</code>; <code>canDelete</code> (no inline <strong>e</strong> no admin do filho) adiciona o checkbox
   de exclusão por linha.</li>
-<li>A linha em branco com todos os campos vazios é ignorada — submeter o formset
+<li>A linha extra aparece quando o operador pode criar o filho e o formset tem toda
+  coluna que um filho novo exige; upload ou autocomplete obrigatório não cabe
+  nela, e aí o caminho é o botão <strong>Add</strong>.</li>
+<li>Linha extra deixada como veio, com os defaults, é ignorada — submeter o formset
   sem preencher o extra não cria filho vazio.</li>
 <li>Linha que falha na validação volta com o que o operador digitou e o erro por
-  campo; as outras linhas do mesmo submit são gravadas.</li>
+  campo; as outras linhas do mesmo submit são gravadas e continuam na página, ao
+  lado dela.</li>
 </ul>
 <div class="admonition danger">
 <p class="admonition-title">A FK do pai fica fora do formset</p>
@@ -2699,7 +2779,8 @@ tabela inteira.</p>
 </div>
 <div class="admonition info">
 <p class="admonition-title">Limite de linhas</p>
-<p>O bloco renderiza no máximo 50 filhos e diz quantos existem no total. Pai
+<p>O bloco renderiza os 50 filhos mais antigos (por <code>createdAt</code>; sem essa coluna,
+os 50 primeiros pela chave primária) e diz quantos existem no total. Pai
 com mais filhos que isso quer a listagem do próprio filho com filtro, não
 um formset gigante na página do pai.</p>
 </div>
@@ -2775,10 +2856,65 @@ agrupa palavra-chave: <code>read</code>, <code>insert</code>, <code>update</code
 (<code>DROP</code> e <code>TRUNCATE</code> — o que ninguém desfaz) e <code>admin</code> (<code>GRANT</code>/<code>REVOKE</code>/<code>SET</code>).
 Statement que o parser <strong>não entende</strong> cai em <code>admin</code> de propósito: construção
 que ninguém antecipou exige a capability mais privilegiada, não a menos.</p>
+<p>Vale o que o statement <strong>faz</strong>, não a primeira palavra dele, tanto para a
+política quanto para a trilha de auditoria:</p>
+<table>
+<thead>
+<tr>
+<th>Statement</th>
+<th>Exige</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WITH d AS (DELETE FROM users … RETURNING id) SELECT * FROM d</code></td>
+<td><code>read</code> + <code>delete</code></td>
+</tr>
+<tr>
+<td><code>SELECT * INTO copied FROM users</code></td>
+<td><code>read</code> + <code>ddl</code></td>
+</tr>
+<tr>
+<td><code>INSERT … ON CONFLICT … DO UPDATE</code>, <code>ON DUPLICATE KEY UPDATE</code>, <code>REPLACE</code></td>
+<td><code>insert</code> + <code>update</code></td>
+</tr>
+<tr>
+<td><code>COPY …</code>, <code>EXPLAIN …</code>, <code>DO $$ … $$</code> (o parser não os lê)</td>
+<td><code>admin</code></td>
+</tr>
+<tr>
+<td><code>SELECT … INTO OUTFILE</code> (MySQL)</td>
+<td><code>read</code> + <code>admin</code></td>
+</tr>
+<tr>
+<td><code>SELECT setval(…)</code>, <code>set_config(…)</code>, <code>pg_terminate_backend(…)</code>, <code>lo_export(…)</code>, <code>dblink(…)</code>, <code>query_to_xml(…)</code> e outras funções nativas que agem no servidor</td>
+<td><code>read</code> + <code>admin</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition info">
+<p class="admonition-title">Console só de leitura roda em transação só de leitura</p>
+<p>Uma função que <strong>você</strong> criou pode escrever com qualquer nome, e nenhuma
+lista de nomes cobre isso. Por isso, no PostgreSQL e no MySQL, quando a
+política concede só <code>read</code> e você não passou <code>run</code>, o statement roda dentro
+de uma transação <code>READ ONLY</code> e o próprio banco recusa a escrita. O SQLite não
+tem transação assim. Com o seu <code>run</code>, a conexão é sua: abra-a com o papel
+restrito acima.</p>
+</div>
 <p>Outras guardas: <code>requireWhereOnWrites</code> (default <code>true</code>) recusa <code>UPDATE</code>/<code>DELETE</code>
-sem <code>WHERE</code>; <code>allowTables</code>/<code>denyTables</code> restringem as tabelas — com allowlist,
-statement que não nomeia tabela nenhuma também é recusado, para <code>allowTables</code>
-falhar fechado; <code>maxRows</code> (default 200) limita o que volta para o navegador.</p>
+sem <code>WHERE</code>, inclusive dentro de CTE — e um <code>WHERE</code> que não lê coluna nenhuma
+(<code>WHERE true</code>, <code>WHERE 1 = 1</code>) não limita nada, então conta como ausente;
+<code>allowTables</code>/<code>denyTables</code> restringem as
+tabelas — com allowlist, statement que não nomeia tabela nenhuma também é
+recusado, para <code>allowTables</code> falhar fechado, e com denylist é recusado o
+statement que o parser não lê, porque as tabelas dele são desconhecidas;
+<code>maxRows</code> (default 200) limita o que volta para o navegador.</p>
+<div class="admonition warning">
+<p class="admonition-title"><code>maxRows</code> não limita o que o banco devolve</p>
+<p>O SQL do operador roda como foi escrito, então <code>SELECT * FROM eventos</code> traz a tabela
+inteira para a memória do serviço antes do corte. Em tabela grande, escreva <code>LIMIT</code>, e
+dê ao usuário do banco um <code>statement_timeout</code>.</p>
+</div>
 <p><strong>Toda tentativa</strong> — permitida ou recusada — vai para <code>onAudit</code>, com o SQL, o
 operador, o veredito, o motivo, a duração e a contagem de linhas. Hook que
 levanta é logado e engolido: trilha de auditoria que derruba o que audita acaba
@@ -2815,14 +2951,18 @@ exibido, nunca interpretado</strong> — o manager consome fila, ele não agenda
 próprio worker escreve.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">jobs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">JobStore</span><span class="p">(</span><span class="nx">JobModel</span><span class="p">,</span><span class="w"> </span><span class="nx">session</span><span class="p">);</span>
 <a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">job</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">enqueue</span><span class="p">(</span><span class="s2">&quot;nightly-export&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">day</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">start</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">));</span>
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">exportOrders</span><span class="p">(</span><span class="nx">day</span><span class="p">);</span>
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">succeed</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">),</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">fail</span><span class="p">(</span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">),</span><span class="w"> </span><span class="nx">error</span><span class="p">);</span>
-<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="p">}</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">String</span><span class="p">(</span><span class="nx">job</span><span class="p">.</span><span class="nx">id</span><span class="p">);</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">start</span><span class="p">(</span><span class="nx">id</span><span class="p">))</span><span class="w"> </span><span class="o">===</span><span class="w"> </span><span class="mf">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="p">;</span><span class="w"> </span><span class="c1">// cancelado na fila</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">exportOrders</span><span class="p">(</span><span class="nx">day</span><span class="p">);</span>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">succeed</span><span class="p">(</span><span class="nx">id</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">rows</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">jobs</span><span class="p">.</span><span class="nx">fail</span><span class="p">(</span><span class="nx">id</span><span class="p">,</span><span class="w"> </span><span class="nx">error</span><span class="p">);</span>
+<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a><span class="p">}</span>
 </code></pre></div>
+<p>Um run cancelado <strong>continua cancelado</strong>: <code>start</code>, <code>succeed</code> e <code>fail</code> não mudam nada nele e
+devolvem <code>0</code>. É assim que o worker descobre que não precisa começar. Um run que falhou
+pode começar de novo, com <code>jobs.start(id, 2)</code>.</p>
 <p>Cada transição é um método, não um update cru, então "terminou" sempre move as
 mesmas colunas juntas — status sem <code>finishedAt</code> é o tipo de linha meio escrita
 que faz uma tela de histórico mentir.</p>

@@ -1277,6 +1277,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. Body-size limit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nothing-runs-for-a-refused-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nothing runs for a refused body
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1685,6 +1702,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. Body-size limit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nothing-runs-for-a-refused-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nothing runs for a refused body
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1784,8 +1818,8 @@ dependencies.</p>
 <div class="admonition tip">
 <p class="admonition-title">Order matters</p>
 <p>Middlewares run in the order you register them. Recommended order:
-request-id → tracing → body-size → rate-limit → CSRF → idempotency → your
-routes → error handlers (<code>registerExceptionHandlers</code>, always last).</p>
+request-id → tracing → body-size → parsers → rate-limit → CSRF → authentication →
+idempotency → your routes → error handlers (<code>registerExceptionHandlers</code>, always last).</p>
 </div>
 <hr />
 <h2 id="1-rate-limiting-sliding-window">1. Rate limiting (sliding window)<a class="headerlink" href="#1-rate-limiting-sliding-window" title="Permanent link">&para;</a></h2>
@@ -1811,13 +1845,23 @@ routes → error handlers (<code>registerExceptionHandlers</code>, always last).
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="nx">rateLimitMiddleware</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="c1">// by API key (falls back to IP when absent)</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">rateLimitMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">keyFunc</span><span class="o">:</span><span class="w"> </span><span class="kt">keyByHeader</span><span class="p">(</span><span class="s2">&quot;x-api-key&quot;</span><span class="p">)</span><span class="w"> </span><span class="p">}));</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="c1">// by authenticated user (JWT `sub` claim; falls back to IP for anonymous)</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="kd">const</span><span class="w"> </span><span class="nx">jwt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">JWTUtils</span><span class="p">(</span><span class="nx">process</span><span class="p">.</span><span class="nx">env</span><span class="p">.</span><span class="nx">JWT_SECRET</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s2">&quot;dev-secret&quot;</span><span class="p">);</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">rateLimitMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">keyFunc</span><span class="o">:</span><span class="w"> </span><span class="kt">keyByJwtSubject</span><span class="p">(</span><span class="nx">jwt</span><span class="p">)</span><span class="w"> </span><span class="p">}));</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="c1">// by API key (falls back to IP when absent or unknown)</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">  </span><span class="nx">rateLimitMiddleware</span><span class="p">({</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">    </span><span class="nx">keyFunc</span><span class="o">:</span><span class="w"> </span><span class="kt">keyByHeader</span><span class="p">(</span><span class="s2">&quot;x-api-key&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">verify</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">key</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">apiKeys</span><span class="p">.</span><span class="nx">exists</span><span class="p">(</span><span class="nx">key</span><span class="p">)</span><span class="w"> </span><span class="p">}),</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">  </span><span class="p">}),</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="p">);</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="c1">// by authenticated user (JWT `sub` claim; falls back to IP for anonymous)</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="kd">const</span><span class="w"> </span><span class="nx">jwt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">JWTUtils</span><span class="p">(</span><span class="nx">process</span><span class="p">.</span><span class="nx">env</span><span class="p">.</span><span class="nx">JWT_SECRET</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s2">&quot;&quot;</span><span class="p">);</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">rateLimitMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">keyFunc</span><span class="o">:</span><span class="w"> </span><span class="kt">keyByJwtSubject</span><span class="p">(</span><span class="nx">jwt</span><span class="p">)</span><span class="w"> </span><span class="p">}));</span>
 </code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">The client writes the header</p>
+<p>Without <code>verify</code>, each new value of <code>x-api-key</code> gets a new bucket, and whoever makes
+one up per request is never limited. Leave the check out only when something before
+the rate limit already rejects unknown keys.</p>
+</div>
 <div class="admonition warning">
 <p class="admonition-title">Behind a proxy, resolve the IP from a trusted header</p>
 <p>The default IP is the transport peer — which becomes the <strong>proxy</strong> once a
@@ -1827,8 +1871,9 @@ spoofable <code>X-Forwarded-For</code>).</p>
 </div>
 <h3 id="multi-replica-a-redis-store">Multi-replica: a Redis store<a class="headerlink" href="#multi-replica-a-redis-store" title="Permanent link">&para;</a></h3>
 <p>A single Lua script prunes expired members, counts, and adds the new hit
-atomically — no race between count and add. On a backend error the request is
-allowed when <code>failOpen</code> (the default).</p>
+atomically — no race between count and add. When Redis fails, or takes longer than
+<code>timeoutMs</code> (1000 by default), the request is allowed if <code>failOpen</code> (the default), and the
+log says so once.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">RedisRateLimitStore</span><span class="p">,</span><span class="w"> </span><span class="nx">rateLimitMiddleware</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">createClient</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;redis&quot;</span><span class="p">;</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
@@ -1843,6 +1888,14 @@ allowed when <code>failOpen</code> (the default).</p>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">  </span><span class="p">}),</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="p">);</span>
 </code></pre></div>
+<div class="admonition tip">
+<p class="admonition-title">A Redis outage without the wait</p>
+<p>While disconnected, node-redis <strong>queues</strong> commands until it reconnects, so each
+request waits the whole <code>timeoutMs</code>. With
+<code>createClient({ url, disableOfflineQueue: true })</code> the command fails at once.
+<code>RedisIdempotencyStore</code> and <code>RedisSessionStore</code> have a <code>timeoutMs</code> too (5000 by
+default), but they answer with an error instead of letting the request through.</p>
+</div>
 <hr />
 <h2 id="2-body-size-limit">2. Body-size limit<a class="headerlink" href="#2-body-size-limit" title="Permanent link">&para;</a></h2>
 <p>Without an upstream limit a client can stream gigabytes before parsers reject
@@ -1856,26 +1909,54 @@ cap with <code>413</code> and monitors the stream for chunked bodies.</p>
 <div class="admonition note">
 <p class="admonition-title">Register before the parsers</p>
 <p>Place it before <code>express.json()</code> so the body is cut before buffering. The
-<code>Content-Length</code> check covers the common case; the stream monitor counts
-bytes without stealing them from the parser (Node fans each chunk out to
-every listener) and destroys the request on overflow.</p>
+<code>Content-Length</code> check covers the common case. In a body of undeclared length, bytes
+are counted as they arrive, without starting the read: an asynchronous middleware in
+between does not make the parser lose anything. On overflow the client gets the
+<code>413</code>, the connection closes and reading <code>req.body</code> starts to throw, so the route
+does not go on with half a body.</p>
+<p>In <code>createApp</code>, the JSON and form parsers already run before <code>configure</code>, capped by
+<code>jsonLimit</code> and by 100 KB. There this middleware covers what they do not read, such as an upload.</p>
+</div>
+<h3 id="nothing-runs-for-a-refused-body">Nothing runs for a refused body<a class="headerlink" href="#nothing-runs-for-a-refused-body" title="Permanent link">&para;</a></h3>
+<p>A body of undeclared length only turns out too large halfway through. Until then, whatever
+does not wait for it may have run already: a <code>POST /orders/42/cancel</code> route that ignores the
+body cancels the order, and the client gets a <code>413</code>. There are two ways to avoid it.</p>
+<p><strong>The safe order.</strong> The parser comes right after the limit, and everything else after the
+parser. It waits for the end of the body and lets no refused one through:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">bodySizeLimitMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">maxBytes</span><span class="o">:</span><span class="w"> </span><span class="kt">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">1024</span><span class="w"> </span><span class="p">}));</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">express</span><span class="p">.</span><span class="nx">json</span><span class="p">());</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">rateLimitMiddleware</span><span class="p">());</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">routes</span><span class="p">);</span>
+</code></pre></div>
+<p>This holds for the types the parser reads. A <code>text/plain</code> goes straight past
+<code>express.json()</code>.</p>
+<p><strong><code>waitForBody</code>.</strong> The request only goes on once the whole body arrived within the cap,
+whatever its type:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">bodySizeLimitMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">maxBytes</span><span class="o">:</span><span class="w"> </span><span class="kt">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">1024</span><span class="p">,</span><span class="w"> </span><span class="nx">waitForBody</span><span class="o">:</span><span class="w"> </span><span class="kt">true</span><span class="w"> </span><span class="p">}));</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">It costs memory</p>
+<p>With <code>waitForBody</code>, each request of undeclared length takes up to <code>maxBytes</code> of memory
+while it arrives. Use it in an API with a small cap, and leave it off where large
+uploads are streamed. A request with a <code>Content-Length</code> does not wait: its size was
+already checked.</p>
 </div>
 <hr />
 <h2 id="3-csrf-double-submit-cookie">3. CSRF (double-submit cookie)<a class="headerlink" href="#3-csrf-double-submit-cookie" title="Permanent link">&para;</a></h2>
 <p>Protects mutating methods (POST/PUT/PATCH/DELETE) by requiring a <code>csrf_token</code>
 cookie and an <code>X-CSRF-Token</code> header with the same value. A cross-origin site
 can't read the cookie, so it can't forge the header.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">csrfMiddleware</span><span class="p">,</span><span class="w"> </span><span class="nx">generateCsrfToken</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1">// Bearer (Authorization) routes are NOT subject to CSRF — exclude /api/</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">csrfMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">excludePaths</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;/api/&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/webhooks/&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}));</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="c1">// issue the cookie on a GET route (e.g. when serving the HTML shell)</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/csrf&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nx">_req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">generateCsrfToken</span><span class="p">();</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="nx">cookie</span><span class="o">?</span><span class="p">.(</span><span class="s2">&quot;csrf_token&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">token</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">sameSite</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;lax&quot;</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="nx">json</span><span class="p">({</span><span class="w"> </span><span class="nx">csrfToken</span><span class="o">:</span><span class="w"> </span><span class="kt">token</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="p">});</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">csrfMiddleware</span><span class="p">,</span><span class="w"> </span><span class="nx">generateCsrfToken</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="c1">// Bearer (Authorization) routes are NOT subject to CSRF — exclude /api/</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">csrfMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">excludePaths</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;/api/&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;/webhooks/&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}));</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="c1">// issue the cookie on a GET route (e.g. when serving the HTML shell)</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/csrf&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nx">_req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">generateCsrfToken</span><span class="p">();</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="nx">cookie</span><span class="o">?</span><span class="p">.(</span><span class="s2">&quot;csrf_token&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">token</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">sameSite</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;lax&quot;</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">  </span><span class="nx">res</span><span class="p">.</span><span class="nx">json</span><span class="p">({</span><span class="w"> </span><span class="nx">csrfToken</span><span class="o">:</span><span class="w"> </span><span class="kt">token</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="p">});</span>
 </code></pre></div>
 <p>Safe methods (GET/HEAD/OPTIONS) always pass. The comparison is <code>timingSafeEqual</code>
 (timing-attack resistant).</p>
@@ -1884,66 +1965,134 @@ can't read the cookie, so it can't forge the header.</p>
 <p>A client retrying a POST with the same <code>Idempotency-Key</code> gets the <strong>original
 response</strong> back, with no duplicate side effect (a second charge, a second
 order). Only mutating verbs are eligible; the key is scoped per
-<code>(method, path, key)</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nx">MemoryIdempotencyStore</span><span class="p">,</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nx">idempotencyMiddleware</span><span class="p">,</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">  </span><span class="nx">idempotencyMiddleware</span><span class="p">({</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">    </span><span class="nx">store</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">MemoryIdempotencyStore</span><span class="p">(),</span><span class="w"> </span><span class="c1">// or RedisIdempotencyStore(client)</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">    </span><span class="nx">ttlSeconds</span><span class="o">:</span><span class="w"> </span><span class="kt">24</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">3600</span><span class="p">,</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">  </span><span class="p">}),</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="p">);</span>
+<code>(method, path, user, key)</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="nx">MemoryIdempotencyStore</span><span class="p">,</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="nx">idempotencyMiddleware</span><span class="p">,</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="nx">idempotencyMiddleware</span><span class="p">({</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">    </span><span class="nx">store</span><span class="o">:</span><span class="w"> </span><span class="kt">new</span><span class="w"> </span><span class="nx">MemoryIdempotencyStore</span><span class="p">(),</span><span class="w"> </span><span class="c1">// or RedisIdempotencyStore(client)</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">    </span><span class="nx">ttlSeconds</span><span class="o">:</span><span class="w"> </span><span class="kt">24</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">3600</span><span class="p">,</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">  </span><span class="p">}),</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="p">);</span>
 </code></pre></div>
-<p>The replayed response carries <code>Idempotent-Replayed: true</code>. Only <code>2xx</code> responses
-are cached — errors stay retryable. In multi-replica production, use
-<code>RedisIdempotencyStore(client)</code>.</p>
+<p>The replayed response carries <code>Idempotent-Replayed: true</code> and repeats the route's status,
+body and headers, except for cookies. Only <code>2xx</code> responses are kept — errors stay
+retryable.</p>
+<table>
+<thead>
+<tr>
+<th>The client repeats the key…</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>after the original finished</td>
+<td>the original, with <code>Idempotent-Replayed: true</code></td>
+</tr>
+<tr>
+<td>while the original is still running</td>
+<td><strong>409</strong> <code>IDEMPOTENCY_KEY_IN_USE</code> + <code>Retry-After</code></td>
+</tr>
+<tr>
+<td>with another body or query string</td>
+<td><strong>422</strong> <code>IDEMPOTENCY_KEY_REUSED</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Mount it after authentication</p>
+<p>A key belongs to whoever sent it: <code>req.auth.sub</code>, or <code>req.session.userId</code>. When the
+middleware runs before that is known, it only gives the response back to the same
+<code>Authorization</code> (or <code>Cookie</code>) header, and a client that refreshed its token between
+attempts gets a <strong>422</strong>. If your identity comes from somewhere else, say where:
+<code>scope: (req) =&gt; String(req.header("x-tenant"))</code>.</p>
+</div>
+<p>The key stays reserved while the route runs. If the process dies halfway, the reservation
+lapses after <code>reservationTtlSeconds</code> (60 by default): keep it above your slowest route. A
+body over <code>maxBodyBytes</code> (5 MiB) is sent, but not kept.</p>
+<p>In multi-replica production, use <code>RedisIdempotencyStore(client)</code>. A store of your own has
+to implement <code>reserve</code> and <code>release</code> to stop simultaneous repeats across processes;
+without them, the reservation holds only inside each one. Give <code>headers</code> back whole: the
+middleware keeps there what it needs to recognize the request.</p>
 <hr />
 <h2 id="5-graceful-shutdown">5. Graceful shutdown<a class="headerlink" href="#5-graceful-shutdown" title="Permanent link">&para;</a></h2>
 <p>Tracks in-flight requests and, once draining begins, answers <code>503</code> to new
 non-exempt requests while it waits for the running ones to finish — so a rolling
 deploy never cuts a response mid-flight.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">GracefulShutdown</span><span class="p">,</span><span class="w"> </span><span class="nx">createApp</span><span class="p">,</span><span class="w"> </span><span class="nx">runServer</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">shutdown</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">GracefulShutdown</span><span class="p">({</span><span class="w"> </span><span class="nx">drainTimeoutSeconds</span><span class="o">:</span><span class="w"> </span><span class="kt">30</span><span class="p">,</span><span class="w"> </span><span class="nx">retryAfterSeconds</span><span class="o">:</span><span class="w"> </span><span class="kt">5</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">({</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="nx">configure</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">app</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">shutdown</span><span class="p">.</span><span class="nx">middleware</span><span class="p">()),</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="p">});</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="kd">const</span><span class="w"> </span><span class="nx">server</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">runServer</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">port</span><span class="o">:</span><span class="w"> </span><span class="kt">8000</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="nx">process</span><span class="p">.</span><span class="nx">on</span><span class="p">(</span><span class="s2">&quot;SIGTERM&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="w">  </span><span class="nx">shutdown</span><span class="p">.</span><span class="nx">beginDrain</span><span class="p">();</span><span class="w">          </span><span class="c1">// new requests → 503</span>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">shutdown</span><span class="p">.</span><span class="nx">waitDrained</span><span class="p">();</span><span class="w">   </span><span class="c1">// wait for in-flight (up to the timeout)</span>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="w">  </span><span class="nx">server</span><span class="p">.</span><span class="nx">close</span><span class="p">();</span>
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="p">});</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">GracefulShutdown</span><span class="p">,</span><span class="w"> </span><span class="nx">createApp</span><span class="p">,</span><span class="w"> </span><span class="nx">runServer</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">shutdown</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">GracefulShutdown</span><span class="p">({</span><span class="w"> </span><span class="nx">drainTimeoutSeconds</span><span class="o">:</span><span class="w"> </span><span class="kt">30</span><span class="p">,</span><span class="w"> </span><span class="nx">retryAfterSeconds</span><span class="o">:</span><span class="w"> </span><span class="kt">5</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="kd">const</span><span class="w"> </span><span class="nx">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">createApp</span><span class="p">({</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="nx">configure</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">app</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">shutdown</span><span class="p">.</span><span class="nx">middleware</span><span class="p">()),</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="p">});</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="kd">const</span><span class="w"> </span><span class="nx">server</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">runServer</span><span class="p">(</span><span class="nx">app</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">port</span><span class="o">:</span><span class="w"> </span><span class="kt">8000</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="nx">process</span><span class="p">.</span><span class="nx">on</span><span class="p">(</span><span class="s2">&quot;SIGTERM&quot;</span><span class="p">,</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">  </span><span class="nx">shutdown</span><span class="p">.</span><span class="nx">beginDrain</span><span class="p">();</span><span class="w">          </span><span class="c1">// new requests → 503</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">shutdown</span><span class="p">.</span><span class="nx">waitDrained</span><span class="p">();</span><span class="w">   </span><span class="c1">// wait for in-flight (up to the timeout)</span>
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">  </span><span class="nx">server</span><span class="p">.</span><span class="nx">close</span><span class="p">();</span>
+<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="p">});</span>
 </code></pre></div>
 <hr />
 <h2 id="6-log-correlation-request-id-tracing">6. Log correlation (request-id + tracing)<a class="headerlink" href="#6-log-correlation-request-id-tracing" title="Permanent link">&para;</a></h2>
 <p><code>createApp</code> already installs <code>requestIdMiddleware</code>: it reads/generates an
 <code>X-Request-ID</code> (validated against CRLF injection), echoes it on the response and
 exposes it via <code>getRequestId()</code>. Add <code>requestTracingMiddleware</code> for one
-structured log line per request (method, path, status, duration, request-id):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">requestTracingMiddleware</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">requestTracingMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">exemptPaths</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;/health&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}));</span>
+structured log line per request (method, path, route, status, duration, request-id):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">requestTracingMiddleware</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">requestTracingMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">exemptPaths</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;/health&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}));</span>
 </code></pre></div>
+<p><code>path</code> is the path requested, without the query string (<code>/users/42</code>); <code>route</code> is the
+pattern that answered it (<code>/users/:id</code>), good for grouping.</p>
 <hr />
 <h2 id="7-per-request-metrics-prometheus">7. Per-request metrics (Prometheus)<a class="headerlink" href="#7-per-request-metrics-prometheus" title="Permanent link">&para;</a></h2>
 <p>Complements the system <code>/metrics</code> (<code>makeMetricsRouter</code>) with <strong>per-request</strong>
-instrumentation: a counter labelled by method/status and a latency histogram.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">prometheusMiddleware</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="kd">const</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">metrics</span><span class="p">,</span><span class="w"> </span><span class="nx">middleware</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">prometheusMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">exemptPaths</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;/metrics&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">});</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">middleware</span><span class="p">);</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/metrics&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nx">_req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">res</span><span class="p">.</span><span class="kr">type</span><span class="p">(</span><span class="s2">&quot;text/plain&quot;</span><span class="p">).</span><span class="nx">send</span><span class="p">(</span><span class="nx">metrics</span><span class="p">.</span><span class="nx">render</span><span class="p">()));</span>
+instrumentation: a counter labelled by method/status and a latency histogram by
+method/route.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">prometheusMiddleware</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;tempest-express-sdk&quot;</span><span class="p">;</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="kd">const</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">metrics</span><span class="p">,</span><span class="w"> </span><span class="nx">middleware</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">prometheusMiddleware</span><span class="p">({</span><span class="w"> </span><span class="nx">exemptPaths</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;/metrics&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">});</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="nx">app</span><span class="p">.</span><span class="nx">use</span><span class="p">(</span><span class="nx">middleware</span><span class="p">);</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nx">app</span><span class="p">.</span><span class="nx">get</span><span class="p">(</span><span class="s2">&quot;/metrics&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nx">_req</span><span class="p">,</span><span class="w"> </span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">res</span><span class="p">.</span><span class="kr">type</span><span class="p">(</span><span class="s2">&quot;text/plain&quot;</span><span class="p">).</span><span class="nx">send</span><span class="p">(</span><span class="nx">metrics</span><span class="p">.</span><span class="nx">render</span><span class="p">()));</span>
 </code></pre></div>
 <p><code>metrics.render()</code> returns Prometheus text:
 <code>http_requests_total{method,status}</code> and
-<code>http_request_duration_seconds_{bucket,sum,count}</code>. Using <code>req.route?.path</code> as
-the label keeps cardinality bounded (the route pattern, not the id-laden path).</p>
+<code>http_request_duration_seconds_{bucket,sum,count}{method,route}</code>.</p>
+<p>The <code>route</code> label never carries values from the client, so its cardinality is bounded by
+the routes you wrote:</p>
+<table>
+<thead>
+<tr>
+<th>Who answered</th>
+<th><code>route</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>router.get("/:id")</code> mounted at <code>/users</code></td>
+<td><code>/users/:id</code></td>
+</tr>
+<tr>
+<td>a middleware mounted at <code>/static</code></td>
+<td><code>/static</code></td>
+</tr>
+<tr>
+<td><code>router.get("/info")</code> mounted on a regular expression</td>
+<td><code>/(regex)/info</code></td>
+</tr>
+<tr>
+<td>nobody (404)</td>
+<td><code>(unmatched)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Register the middleware on the app, before the routers.</p>
 <hr />
 <h2 id="recap">Recap<a class="headerlink" href="#recap" title="Permanent link">&para;</a></h2>
 <table>
@@ -1973,7 +2122,7 @@ the label keeps cardinality bounded (the route pattern, not the id-laden path).<
 <tr>
 <td><code>idempotencyMiddleware</code></td>
 <td>duplicate effects on retry</td>
-<td>— (replay)</td>
+<td>replay, <code>409</code> or <code>422</code></td>
 </tr>
 <tr>
 <td><code>GracefulShutdown</code></td>
